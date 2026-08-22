@@ -13,10 +13,11 @@ import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Button, Card } from "@/components/portal/primitives";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { PREFERENCES_BOOT_SCRIPT, syncPreferences } from "@/lib/preferences";
 
 function NotFoundComponent() {
+  const copy = useCopy();
   return (
     <div className="flex min-h-screen items-center justify-center px-sp-8">
       <Card className="w-full max-w-[420px] text-center">
@@ -34,6 +35,7 @@ function NotFoundComponent() {
 }
 
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+  const copy = useCopy();
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });

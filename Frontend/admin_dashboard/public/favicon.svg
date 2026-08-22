@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <!-- The mark: a board of panels, the first one open. Matches
+       components/nexus/brand-mark.tsx. `currentColor` so the light/dark pair
+       below only has to change one value. -->
+  <rect x="3.4" y="3.4" width="7.8" height="7.8" rx="1.2" fill="currentColor" />
+  <rect x="12.8" y="3.4" width="7.8" height="7.8" rx="1.2" stroke="currentColor" stroke-width="1.7" />
+  <rect x="3.4" y="12.8" width="7.8" height="7.8" rx="1.2" stroke="currentColor" stroke-width="1.7" />
+  <rect x="12.8" y="12.8" width="7.8" height="7.8" rx="1.2" stroke="currentColor" stroke-width="1.7" />
+</svg>

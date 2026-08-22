@@ -64,16 +64,22 @@ export function SidebarContent({ className, onNavigate }: SidebarContentProps) {
     : ACCOUNT_FALLBACK;
 
   return (
-    <aside className={cn("h-full flex-col border-e border-stroke-default bg-surface-1", className)}>
-      <div className="flex h-[60px] shrink-0 items-center gap-sp-5 border-b border-stroke-subtle px-sp-7">
+    <aside className={cn("h-full flex-col border-e border-stroke-subtle bg-surface-1", className)}>
+      {/* h-16, matching the top bar beside it and the portal's rail header. At 60px the brand
+          block sat a few pixels proud of the bar it is supposed to line up with. */}
+      <div className="flex h-16 shrink-0 items-center gap-sp-5 border-b border-stroke-subtle px-sp-6">
         <BrandMark />
-        <span className="t-title-3 truncate text-ink-1">{BRAND.shortName}</span>
-        <span className="t-mono-s ml-auto shrink-0 text-ink-5">{BRAND.version}</span>
+        {/* Name over version, stacked — the portal's arrangement. The version used to be pushed to
+            the far edge by ml-auto, which left a 100px hole in the middle of the block. */}
+        <div className="min-w-0">
+          <div className="t-title-3 truncate text-ink-1">{BRAND.shortName}</div>
+          <div className="t-micro-2 truncate text-ink-5">{BRAND.version}</div>
+        </div>
       </div>
 
       <nav
         aria-label={t("shell.primaryNavigation")}
-        className="flex-1 overflow-y-auto px-sp-5 py-sp-6"
+        className="flex-1 overflow-y-auto px-sp-4 py-sp-7"
       >
         {NAV_SECTIONS.map((section) => {
           const items = NAV.filter(
@@ -83,8 +89,8 @@ export function SidebarContent({ className, onNavigate }: SidebarContentProps) {
           if (items.length === 0) return null;
 
           return (
-            <div key={section} className="mb-sp-7 last:mb-0">
-              <p className="t-micro mb-sp-3 px-sp-3 text-ink-5">
+            <div key={section} className="mb-sp-8 last:mb-0">
+              <p className="t-micro-2 px-sp-4 pb-sp-4 text-ink-5">
                 {t(`nav.section.${section}` as TranslationKey)}
               </p>
 
@@ -105,48 +111,58 @@ export function SidebarContent({ className, onNavigate }: SidebarContentProps) {
                       to={item.href as "/overview"}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      /* `nav-item` + data-active activate the 2px rail defined in styles.css.
-                       * That rule shipped with the design bible but no element ever carried the
-                       * class, so the active state was carried by a 4-value background step
-                       * alone. `relative` gives the ::before pseudo-element its origin. */
                       className={cn(
-                        "nav-item group relative flex min-h-9 items-center gap-sp-4 rounded-r-3 px-sp-3 text-sm",
-                        "transition-[background-color,color] duration-[120ms]",
+                        "group relative flex h-9 items-center gap-sp-5 rounded-r-2 px-sp-4",
+                        "t-ui transition-colors duration-200",
                         active
-                          ? "bg-surface-3 font-medium text-ink-1"
-                          : "text-ink-4 hover:bg-surface-2 hover:text-ink-1",
+                          ? "bg-surface-3 text-ink-1"
+                          : "text-ink-4 hover:bg-surface-2 hover:text-ink-2",
                       )}
-                      data-active={active ? "true" : "false"}
                     >
+                      {/* The active mark, inline rather than the `.nav-item::before` rule in
+                          styles.css. That rule hung the stroke at inset-inline-start:-12px — i.e.
+                          OUTSIDE the row, in the rail's padding — so it drew against the rail
+                          edge instead of against the item. The portal draws it on the row's own
+                          leading edge and animates its height, which is what makes the state
+                          arrive rather than blink. */}
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "absolute start-0 top-1/2 w-0.5 -translate-y-1/2 rounded-r-1 bg-n-12 transition-[height,opacity] duration-200",
+                          active ? "h-4 opacity-100" : "h-0 opacity-0",
+                        )}
+                      />
                       <Icon
                         className={cn(
-                          "size-4 shrink-0 transition-colors duration-[120ms]",
-                          active ? "text-ink-1" : "text-ink-5 group-hover:text-ink-2",
+                          "size-4 shrink-0 transition-colors duration-200",
+                          active ? "text-ink-2" : "text-ink-5 group-hover:text-ink-3",
                         )}
                         aria-hidden="true"
                       />
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 truncate">
                         {t(`nav.${item.id}` as TranslationKey)}
                       </span>
 
-                      {count !== null ? (
-                        <NavBadge
-                          count={count}
-                          attention={item.countAttention === true && count > 0}
-                        >
-                          <CountSwap value={count > 999 ? "999+" : count} />
-                        </NavBadge>
-                      ) : (
-                        /* The shortcut hint only occupies the trailing slot when no badge does.
-                         * A badge and a hint fighting for the same 40px was the reason counts
-                         * had nowhere to go. */
+                      {/* The portal's arrangement: the hint sits BEFORE the badge and only
+                          fades, so it holds its width at rest and nothing on the row moves when
+                          the cursor arrives. Previously the two shared one slot and swapped,
+                          which shifted the row under the cursor. */}
+                      <span className="ms-auto flex shrink-0 items-center gap-sp-4">
                         <span
                           aria-hidden="true"
-                          className="nav-shortcut t-mono-s text-ink-5 opacity-0 transition-opacity duration-[120ms] group-hover:opacity-100 group-focus-visible:opacity-100"
+                          className="nav-shortcut t-mono-s text-ink-5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
                         >
                           {item.shortcut}
                         </span>
-                      )}
+                        {count !== null ? (
+                          <NavBadge
+                            count={count}
+                            attention={item.countAttention === true && count > 0}
+                          >
+                            <CountSwap value={count > 999 ? "999+" : count} />
+                          </NavBadge>
+                        ) : null}
+                      </span>
                     </Link>
                   );
                 })}
@@ -156,7 +172,10 @@ export function SidebarContent({ className, onNavigate }: SidebarContentProps) {
         })}
       </nav>
 
-      <div className="flex shrink-0 items-center gap-sp-4 border-t border-stroke-subtle px-sp-6 py-sp-5">
+      {/* The account block, at the portal's footer padding. It stays here rather than being
+          replaced by the portal's collapse control: this rail does not collapse, and the presence
+          dot beside the avatar is the only place the console says "you are on shift". */}
+      <div className="flex shrink-0 items-center gap-sp-4 border-t border-stroke-subtle p-sp-4">
         <div className="relative shrink-0">
           <Avatar initials={account.initials} size="sm" />
           <PresenceDot live className="absolute -bottom-px -right-px" />
@@ -172,5 +191,5 @@ export function SidebarContent({ className, onNavigate }: SidebarContentProps) {
 }
 
 export function AppSidebar() {
-  return <SidebarContent className="fixed inset-y-0 start-0 z-20 hidden w-[236px] lg:flex" />;
+  return <SidebarContent className="fixed inset-y-0 start-0 z-20 hidden w-64 lg:flex" />;
 }

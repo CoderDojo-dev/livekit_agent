@@ -4,14 +4,21 @@
  * Ported from the admin console's lib/nexus/i18n.ts rather than reinvented, so the two front ends
  * behave identically: same locale set, same per-key English fallback, same RTL rule.
  *
- * SCOPE, stated at the top because it matters more than the mechanism.
+ * SCOPE — and this changed, so read it rather than assuming.
  * ---------------------------------------------------------------------------------------------
- * This translates the SHELL: the ten navigation destinations, the page title and subtitle in the
- * top bar, the account and notification menus, and the vocabulary that repeats on every screen.
- * Page BODY copy — the assistant's nine state sentences, the help answers, the billing and
- * services prose in lib/copy.ts — stays in English for now. That deck is a thousand lines of
- * carefully argued product writing, and a rough translation of it would be worse than leaving it
- * in the language it was written in.
+ * This file translates the SHELL: the ten navigation destinations, the page title and subtitle in
+ * the top bar, the menus, and a little repeated vocabulary. It used to be the ONLY translated
+ * thing, which is why the portal read half-French with an English page under it.
+ *
+ * The page body is no longer English. lib/copy.ts now carries a deck per locale — the whole
+ * product's visible copy, every screen, complete in French — because chapitre 55 put every visible
+ * string in that one file and that discipline is what made translating the product a single
+ * change. See the LOCALISATION block at the foot of copy.ts.
+ *
+ * The division of labour between the two: THIS file is keyed by dotted string and is read through
+ * `t()`, which suits the shell, where the same key is needed by the rail, the tab bar and the top
+ * bar. copy.ts is a shaped object read through `useCopy()`, which suits page copy, where the call
+ * site wants `copy.billing.noInvoices.body` rather than a string key.
  *
  * `t()` falls back to English PER KEY, so the moment a translation is added it renders, and a
  * partially filled dictionary produces a partially translated page rather than a page full of
@@ -111,6 +118,8 @@ const en = {
   "shell.notificationsEmpty": "Nothing new.",
   "shell.secure": "SECURE",
   "shell.language": "Language",
+  /** aria-label on the rail and the mobile tab bar. Announced, so it is visible text. */
+  "shell.navLabel": "Portal",
   "shell.collapseRail": "Collapse navigation",
   "shell.expandRail": "Expand navigation",
   "shell.theme.light": "Switch to light theme",
@@ -180,6 +189,7 @@ const fr: Dictionary = {
   "shell.notificationsEmpty": "Rien de nouveau.",
   "shell.secure": "SÉCURISÉ",
   "shell.language": "Langue",
+  "shell.navLabel": "Espace client",
   "shell.collapseRail": "Réduire la navigation",
   "shell.expandRail": "Déployer la navigation",
   "shell.theme.light": "Passer au thème clair",
@@ -244,6 +254,7 @@ const ar: Dictionary = {
   "shell.notificationsEmpty": "لا جديد.",
   "shell.secure": "آمن",
   "shell.language": "اللغة",
+  "shell.navLabel": "بوابة العميل",
   "shell.collapseRail": "طي شريط التنقل",
   "shell.expandRail": "توسيع شريط التنقل",
   "shell.theme.light": "التبديل إلى الوضع الفاتح",

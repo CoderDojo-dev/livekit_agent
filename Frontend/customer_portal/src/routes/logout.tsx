@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 import { logout } from "@/lib/api/auth.server";
-import { copy } from "@/lib/copy";
+import { copyEn } from "@/lib/copy";
 
 export const Route = createFileRoute("/logout")({
   validateSearch: z.object({
@@ -12,10 +12,10 @@ export const Route = createFileRoute("/logout")({
 });
 
 const MESSAGE = {
-  manual: copy.login.notice.manual,
-  expired: copy.login.notice.expired,
-  password: copy.security.passwordChangedSignOut,
-  revoked: copy.security.revokedSignOut,
+  manual: copyEn.login.notice.manual,
+  expired: copyEn.login.notice.expired,
+  password: copyEn.security.passwordChangedSignOut,
+  revoked: copyEn.security.revokedSignOut,
 } as const;
 
 function LogoutPage() {

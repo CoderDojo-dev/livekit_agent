@@ -1,5 +1,6 @@
 // Source of truth for primary navigation and its visibility requirements.
 import type { AdminSession, BackendRole } from "@/lib/api/session";
+import type { TranslationKey } from "@/lib/nexus/i18n";
 import { hasRank } from "@/lib/api/session";
 import {
   LayoutDashboard,
@@ -206,76 +207,37 @@ export const NAV_SECTIONS: readonly NavSection[] = [
 ];
 
 // Chapter 12.3 — imposed page titles and subtitles.
-export const PAGE_META: Record<string, { title: string; subtitle: string }> = {
-  "/overview": {
-    title: "Overview",
-    subtitle: "Observed support KPIs, advisor availability and reported services.",
-  },
-  "/customers": {
-    title: "Customers",
-    subtitle: "Search CRM customer records and open customer details.",
-  },
-  "/escalations": {
-    title: "Escalations",
-    subtitle: "Handoffs from the AI to a manager agent or a human advisor.",
-  },
-  "/tickets": {
-    title: "Tickets",
-    subtitle: "Mirrored view of support tickets, read-only.",
-  },
-  "/knowledge": {
-    title: "Knowledge Base",
-    subtitle: "Sources the AI agent reads before it answers.",
-  },
-  "/policies": {
-    title: "Policies",
-    subtitle: "Governance thresholds enforced at runtime.",
-  },
-  "/reference": {
-    title: "Reference",
-    subtitle: "Admin-managed catalogs the agent reads at runtime.",
-  },
-  "/calls": {
-    title: "Calls & Transcripts",
-    subtitle: "End-of-call records across all customer sessions.",
-  },
-  "/advisors": {
-    title: "Advisors",
-    subtitle: "Registry, availability and capacity.",
-  },
-  "/availability": {
-    title: "Availability",
-    subtitle: "Coverage across the rota.",
-  },
-  "/callbacks": {
-    title: "Callbacks",
-    subtitle: "Scheduled return calls awaiting an advisor.",
-  },
-  "/notifications": {
-    title: "Notifications",
-    subtitle: "Written confirmations the platform attempted, and how they landed.",
-  },
-  "/decisions": {
-    title: "Decisions",
-    subtitle: "Every policy verdict and the actions it authorized.",
-  },
-  "/analytics": {
-    title: "Analytics",
-    subtitle: "Deep metrics across volume, quality and cost.",
-  },
-  "/agents": {
-    title: "Agents",
-    subtitle: "Review the agent catalog and observed activity.",
-  },
-  "/audit": {
-    title: "Audit",
-    subtitle: "Append-only ledger, integrity verification and retention operations.",
-  },
-  "/settings": {
-    title: "Settings",
-    subtitle: "Account and session security.",
-  },
-};
+/**
+ * The route -> page-head map.
+ *
+ * Holds KEYS, not sentences. The top bar used to render these two lines straight out of an English
+ * literal while the sidebar three inches to its left went through `t()` — so switching the console
+ * to French renamed the navigation and left the heading of every single screen in English. That is
+ * the most visible half of a half-translated product.
+ *
+ * The title reuses the `nav.*` key the sidebar already owns, so a destination cannot be called one
+ * thing in the rail and another at the top of its own page.
+ */
+export const PAGE_META: Record<string, { titleKey: TranslationKey; subtitleKey: TranslationKey }> =
+  {
+    "/overview": { titleKey: "nav.overview", subtitleKey: "page.overview.subtitle" },
+    "/customers": { titleKey: "nav.customers", subtitleKey: "page.customers.subtitle" },
+    "/escalations": { titleKey: "nav.escalations", subtitleKey: "page.escalations.subtitle" },
+    "/tickets": { titleKey: "nav.tickets", subtitleKey: "page.tickets.subtitle" },
+    "/knowledge": { titleKey: "nav.knowledge", subtitleKey: "page.knowledge.subtitle" },
+    "/policies": { titleKey: "nav.policies", subtitleKey: "page.policies.subtitle" },
+    "/reference": { titleKey: "nav.reference", subtitleKey: "page.reference.subtitle" },
+    "/calls": { titleKey: "nav.calls", subtitleKey: "page.calls.subtitle" },
+    "/advisors": { titleKey: "nav.advisors", subtitleKey: "page.advisors.subtitle" },
+    "/availability": { titleKey: "nav.availability", subtitleKey: "page.availability.subtitle" },
+    "/callbacks": { titleKey: "nav.callbacks", subtitleKey: "page.callbacks.subtitle" },
+    "/notifications": { titleKey: "nav.notifications", subtitleKey: "page.notifications.subtitle" },
+    "/decisions": { titleKey: "nav.decisions", subtitleKey: "page.decisions.subtitle" },
+    "/analytics": { titleKey: "nav.analytics", subtitleKey: "page.analytics.subtitle" },
+    "/agents": { titleKey: "nav.agents", subtitleKey: "page.agents.subtitle" },
+    "/audit": { titleKey: "nav.audit", subtitleKey: "page.audit.subtitle" },
+    "/settings": { titleKey: "nav.settings", subtitleKey: "page.settings.subtitle" },
+  };
 
 // Account is now derived from the signed session (see src/lib/api/session.ts).
 // The shape is preserved so consuming components did not need restructuring.

@@ -42,10 +42,44 @@ export const DEFAULT_PREFERENCES: PortalPreferences = {
   density: "comfortable",
   textSize: "default",
   captions: true,
-  locale: "en",
+  locale: "fr",
 };
 
 export const PREFERENCES_KEY = "portal_preferences";
+
+/**
+ * Pointer to whoever is signed in, written by the shell once the session resolves.
+ *
+ * PREFERENCES ARE PER ACCOUNT, not per browser. The store used to be a single key, which meant
+ * two people sharing a machine — or one person testing two pilot logins, which is the normal case
+ * here — inherited each other's language, theme and density. Signing in as somebody else and
+ * finding the interface in their language is not a preference surviving; it is a preference
+ * leaking.
+ *
+ * The pointer exists because of the PRE-PAINT SCRIPT. That script runs before any bundle, so it
+ * cannot ask the router who is signed in; it can only read localStorage. So the shell writes the
+ * account key here on every session, and the boot script reads this first and the account's own
+ * bucket second. Two reads instead of one, and no flash of the wrong language.
+ *
+ * Scope, stated honestly: this is per account PER BROWSER. It is not a server-side profile and it
+ * does not follow anyone to a second device. Making it do that needs a preferences table and an
+ * endpoint on both front ends, which is a different change.
+ */
+export const ACTIVE_ACCOUNT_KEY = "portal_preferences_account";
+
+/** Storage key for one account's bucket. Falls back to the shared key when nobody is known yet. */
+function bucketKey(account: string | null): string {
+  return account ? `${PREFERENCES_KEY}::${account}` : PREFERENCES_KEY;
+}
+
+function activeAccount(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+  } catch {
+    return null;
+  }
+}
 // Written by the pre-rebrand release. Read so existing settings survive the
 // key rename; writes go to PREFERENCES_KEY only and the legacy entry ages out.
 const LEGACY_KEY = "nexus_portal_preferences";
@@ -86,8 +120,16 @@ function coerce(raw: string | null): PortalPreferences {
 export function readPreferences(): PortalPreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;
   try {
+    // This account's bucket first; then the shared key, which is both the
+    // pre-scoping storage and what an anonymous visitor writes to; then the
+    // pre-rebrand key. Each fallback is a real migration path, so nobody's
+    // settings are lost by the change - they are inherited once and then
+    // written back into their own bucket on the next update.
+    const account = activeAccount();
     return coerce(
-      window.localStorage.getItem(PREFERENCES_KEY) ?? window.localStorage.getItem(LEGACY_KEY),
+      window.localStorage.getItem(bucketKey(account)) ??
+        window.localStorage.getItem(PREFERENCES_KEY) ??
+        window.localStorage.getItem(LEGACY_KEY),
     );
   } catch {
     return DEFAULT_PREFERENCES;
@@ -97,7 +139,7 @@ export function readPreferences(): PortalPreferences {
 export function writePreferences(next: PortalPreferences): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(next));
+    window.localStorage.setItem(bucketKey(activeAccount()), JSON.stringify(next));
   } catch {
     /* storage disabled — the session-scoped value still applies */
   }
@@ -130,7 +172,15 @@ export const PREFERENCES_BOOT_SCRIPT = [
   "(function(){var d=document.documentElement,p=null;",
   // Read and parse in their own try: a corrupted entry must fall through to
   // the defaults, not abort the whole script and leave <html> bare.
-  "try{var r=localStorage.getItem(" + JSON.stringify(PREFERENCES_KEY) + ")||",
+  //
+  // Three reads, in the same order and for the same reasons as
+  // readPreferences() above: the signed-in account's own bucket, then the
+  // shared key, then the pre-rebrand key. This mirror is the whole point of
+  // the file - anything the script fails to read is a setting that flashes
+  // wrong for one frame and then corrects itself.
+  "try{var a=localStorage.getItem(" + JSON.stringify(ACTIVE_ACCOUNT_KEY) + ");",
+  "var k=" + JSON.stringify(PREFERENCES_KEY) + ";",
+  'var r=(a?localStorage.getItem(k+"::"+a):null)||localStorage.getItem(k)||',
   "localStorage.getItem(" + JSON.stringify(LEGACY_KEY) + ");if(r){p=JSON.parse(r);}}catch(e){}",
   'if(!p||typeof p!=="object"){p={};}',
   'try{d.dataset.theme=p.theme==="light"?"light":"dark";',
@@ -140,7 +190,9 @@ export const PREFERENCES_BOOT_SCRIPT = [
   'd.dataset.captions=p.captions===false?"false":"true";',
   // Language and direction have to be set BEFORE first paint like everything else here: applying
   // dir from the bundle would render one frame of a left-to-right Arabic page and then flip it.
-  'var l=p.locale;if(l!=="fr"&&l!=="ar"){l="en";}d.lang=l;d.dir=l==="ar"?"rtl":"ltr";',
+  // French is the product default, so an absent or unrecognised value lands on
+  // "fr" here exactly as it does in coerce() above.
+  'var l=p.locale;if(l!=="en"&&l!=="ar"){l="fr";}d.lang=l;d.dir=l==="ar"?"rtl":"ltr";',
   'd.style.colorScheme=p.theme==="light"?"light":"dark";}catch(e){}})();',
 ].join("");
 
@@ -197,6 +249,30 @@ export function updatePreferences(patch: Partial<PortalPreferences>): PortalPref
   writePreferences(next);
   notify();
   return next;
+}
+
+/**
+ * Bind the store to a signed-in account.
+ *
+ * Called by the shell once the session resolves. Three things happen in order and the order
+ * matters: the pointer is written so the PRE-PAINT SCRIPT can find this account's bucket on the
+ * next load, the store re-reads from that bucket, and the document is restyled — so switching
+ * accounts in one tab moves the whole interface to the new person's language and theme without a
+ * reload, instead of leaving them in the previous person's.
+ *
+ * Passing `null` unbinds (sign-out), which drops back to the shared bucket.
+ */
+export function setActiveAccount(account: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+    if (current === (account ?? null)) return;
+    if (account) window.localStorage.setItem(ACTIVE_ACCOUNT_KEY, account);
+    else window.localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+  } catch {
+    /* storage disabled - the session-scoped value still applies */
+  }
+  syncPreferences();
 }
 
 /** Re-read storage into the store. Used once on mount as the boot fallback. */

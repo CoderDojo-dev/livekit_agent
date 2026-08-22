@@ -1,6 +1,14 @@
 /**
  * lib/copy.ts — chapitre 55. Aucune chaine visible n'est ecrite dans un composant.
+ *
+ * That rule is what makes the portal translatable at all: every visible string in the product is
+ * in this file, so the locale decks at the foot of it translate every screen at once. See the
+ * LOCALISATION block below.
  */
+import { usePreferences } from "@/lib/preferences";
+import type { Locale } from "@/lib/i18n";
+import { FR_DECK } from "@/lib/copy.fr";
+import { AR_DECK } from "@/lib/copy.ar";
 
 /** The one place the product name lives. Every wordmark, document title and
  *  metadata entry derives from this object — a rebrand is a one-line change. */
@@ -16,7 +24,13 @@ export const brand = {
 export const pageTitle = (section?: string) =>
   section ? `${section} - ${brand.titleSuffix}` : brand.titleSuffix;
 
-export const copy = {
+/**
+ * The ENGLISH deck, and the source of truth for the key set.
+ *
+ * Its type defines what every other locale may provide, so a typo in a translation is a compile
+ * error rather than a silently untranslated string nobody notices for a release.
+ */
+const en = {
   brand: {
     name: brand.name,
     tagline: brand.tagline,
@@ -39,6 +53,11 @@ export const copy = {
   },
   login: {
     title: brand.name,
+    /* These two were written straight into login.tsx and signup.tsx, which is the one thing
+       chapitre 55 forbids — and the consequence was exactly what the rule predicts: a French
+       page with two English field labels on it. */
+    emailLabel: "Email",
+    passwordLabel: "Password",
     subtitle: "Sign in to your self-service portal.",
     submit: "Sign in",
     pending: "Signing in…",
@@ -128,6 +147,21 @@ export const copy = {
     controls: {
       mute: "Mute microphone",
       unmute: "Unmute microphone",
+      /*
+       * The call bar carried two controls — microphone and End — and nothing
+       * else, so the two things a caller most often wants mid-conversation had
+       * no answer anywhere on the screen: "stop the assistant talking over the
+       * person next to me" and "let me read what it just said".
+       *
+       * Both of these are REAL: the speaker drives RoomAudioRenderer's `muted`
+       * prop, and captions drive the same preference the Preferences screen
+       * owns, which LiveStream already honours. Nothing here is a button that
+       * does nothing.
+       */
+      speakerOff: "Mute the assistant's voice",
+      speakerOn: "Unmute the assistant's voice",
+      captionsOn: "Show captions",
+      captionsOff: "Hide captions",
     },
     tools: {
       heading: "SERVICE ACTION",
@@ -140,6 +174,10 @@ export const copy = {
     },
     summary: {
       heading: "CONVERSATION SUMMARY",
+      /** Title of the centred dialog the summary now opens in. */
+      title: "Conversation ended",
+      subtitle: "Here is what just happened.",
+      dismiss: "Done",
       duration: "DURATION",
       turns: "TURNS",
       ended: "Conversation ended.",
@@ -652,11 +690,131 @@ export const copy = {
   },
 } as const;
 
+/* =============================================================================================
+ * LOCALISATION
+ *
+ * The portal writes no visible string in a component (chapitre 55), so translating this ONE file
+ * translates the whole product — every screen, every empty state, every status label. That is why
+ * the discipline was worth keeping.
+ *
+ * SHAPE. `en` above is the complete deck and the source of truth for the key set. `fr` and `ar`
+ * below are DEEP PARTIALS of it, merged over the English at read time, so:
+ *   - a missing key falls back rather than rendering blank or rendering its own name;
+ *   - adding a translation is additive and cannot break a screen;
+ *   - a key that does not exist in `en` is a compile error in the translation.
+ *
+ * THE FALLBACK CHAIN IS ar -> fr -> en, NOT ar -> en. French is the product's default language and
+ * the language of the market; an Arabic-speaking customer in Tunisia who hits an untranslated
+ * string is far better served by the French than by the English. English is the last resort, not
+ * the second.
+ * =========================================================================================== */
+
+export type Deck = typeof en;
+
+/*
+ * The English deck is `as const`, so every string in it has a LITERAL type — `"Search"`, not
+ * `string`. That is what makes `copy.labels.requestStatus[status]` index-safe, and it is worth
+ * keeping, but it means a translation cannot be assigned to it: "Rechercher" is not "Search".
+ *
+ * `Widened` rebuilds a branch of the deck with its literals relaxed to `string`. `Translatable`
+ * then makes objects deep-OPTIONAL (so a locale may translate a subtree and leave the rest) while
+ * keeping arrays and functions WHOLE — a translated list is a whole list, because merge() replaces
+ * arrays rather than merging them, and a half-specified array element would render `undefined`.
+ */
+type Widened<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer Element)[]
+    ? readonly Widened<Element>[]
+    : T extends object
+      ? { [K in keyof T]: Widened<T[K]> }
+      : T extends string
+        ? string
+        : T;
+
+type DeepPartial<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly unknown[]
+    ? Widened<T>
+    : T extends object
+      ? { [K in keyof T]?: DeepPartial<T[K]> }
+      : T extends string
+        ? string
+        : T;
+
+/* Filled below. Kept as separate declarations so the decks read as decks rather than as one
+   thousand-line literal. */
+const fr: DeepPartial<Deck> = FR_DECK;
+const ar: DeepPartial<Deck> = AR_DECK;
+
+/**
+ * Deep-merge an override over a base.
+ *
+ * Arrays and functions REPLACE rather than merge: a translated list is a whole list (the four
+ * "how it works" steps are four different sentences, not four merged objects), and a formatter is
+ * a unit of behaviour.
+ */
+function merge<T>(base: T, override: unknown): T {
+  if (override === undefined || override === null) return base;
+  if (
+    typeof base !== "object" ||
+    base === null ||
+    Array.isArray(base) ||
+    typeof base === "function" ||
+    typeof override !== "object" ||
+    Array.isArray(override) ||
+    typeof override === "function"
+  ) {
+    return override as T;
+  }
+  const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(override as Record<string, unknown>)) {
+    out[key] = merge((base as Record<string, unknown>)[key], value);
+  }
+  return out as T;
+}
+
+/* Merging 400 keys on every render would be wasteful and would also break referential equality
+   for anything holding a sub-object, so each locale is built once. */
+const DECKS = new Map<Locale, Deck>();
+
+/** The deck for one locale. Safe to call anywhere, including outside React. */
+export function copyFor(locale: Locale): Deck {
+  const cached = DECKS.get(locale);
+  if (cached) return cached;
+  const french = merge(en, fr);
+  const deck = locale === "en" ? en : locale === "fr" ? french : merge(french, ar);
+  DECKS.set(locale, deck);
+  return deck;
+}
+
+/**
+ * The deck for the customer's chosen interface language.
+ *
+ * Name the result `copy` at the call site — `const copy = useCopy();` — and every existing
+ * `copy.something` reference keeps working unchanged. That is deliberate: it is what let this
+ * whole product become translatable without rewriting 350 call sites.
+ */
+export function useCopy(): Deck {
+  return copyFor(usePreferences().locale);
+}
+
+/**
+ * The English deck, for the handful of places that genuinely cannot use the hook — module-scope
+ * constants and document <title> metadata evaluated before React runs.
+ *
+ * NOT a general-purpose export. Reaching for it inside a component is how a screen ends up
+ * permanently English; use `useCopy()` there.
+ */
+export const copyEn = en;
+
 /**
  * conversation.turns.active_agent -> customer wording.
  * Render rule: copy.personas[turn.agent ?? ""] ?? copy.personas.fallback.
  * A raw identifier such as billing_agent_v2 must never reach the screen.
+ *
+ * Takes the deck so the persona reads in the customer's language; falls back to English when a
+ * caller has none to hand.
  */
-export function personaLabel(agent: string | null | undefined): string {
-  return (copy.personas as Record<string, string>)[agent ?? ""] ?? copy.personas.fallback;
+export function personaLabel(agent: string | null | undefined, deck: Deck = en): string {
+  return (deck.personas as Record<string, string>)[agent ?? ""] ?? deck.personas.fallback;
 }

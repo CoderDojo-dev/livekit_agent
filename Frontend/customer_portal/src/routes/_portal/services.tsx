@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { usePortalSession } from "@/lib/use-portal-session";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import { fetchProfile360 } from "@/lib/api/me.server";
 import { fetchBalance, type BalanceItem, type RechargeItem } from "@/lib/api/billing.server";
@@ -105,6 +105,7 @@ function expiringSoon(iso: string | null): boolean {
 }
 
 function ServicesScreen() {
+  const copy = useCopy();
   const session = usePortalSession();
   const cid = session?.customerId ?? "unknown";
 

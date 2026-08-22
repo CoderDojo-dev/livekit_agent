@@ -434,20 +434,15 @@
   }
 }
 
-/* Active navigation indicator — one of the two 2px strokes in the product */
-.nav-item[data-active="true"]::before {
-  content: "";
-  position: absolute;
-  /* Logical, so the rail hangs from the leading edge in both LTR and RTL. */
-  inset-inline-start: -12px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 2px;
-  height: 16px;
-  background: var(--n-12);
-  border-start-end-radius: 2px;
-  border-end-end-radius: 2px;
-}
+/* The active navigation indicator moved INTO the sidebar component, matching the customer portal.
+ *
+ * This rule hung the stroke at `inset-inline-start: -12px` — outside the row, in the rail's own
+ * padding — so it drew against the rail's edge rather than against the item it marked, and it
+ * could not animate because a pseudo-element has no state to transition from. The portal draws it
+ * on the row's leading edge and grows its height from 0, which is what makes the active state
+ * arrive rather than blink. Both rails now do the same thing, in the same place.
+ *
+ * `.nav-shortcut` below is still live — it is what the "always show shortcuts" preference pins. */
 
 /* Arabic: the Geist family has no Arabic coverage, so fall back to the system Arabic faces
  * rather than rendering tofu. Latin text inside an Arabic page (env vars, ids) still resolves to

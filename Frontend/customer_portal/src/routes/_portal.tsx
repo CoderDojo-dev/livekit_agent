@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { useIsFetching } from "@tanstack/react-query";
+import { setActiveAccount } from "@/lib/preferences";
+import { usePortalSession } from "@/lib/use-portal-session";
 import { PortalShell } from "@/components/shell/portal-shell";
 import { TabPanel, TopProgress } from "@/components/portal/data";
 import { getSession } from "@/lib/api/auth.server";
@@ -24,6 +27,20 @@ export const Route = createFileRoute("/_portal")({
 });
 
 function PortalLayout() {
+  const session = usePortalSession();
+  /*
+   * Bind the preference store to whoever is signed in.
+   *
+   * Preferences are per ACCOUNT, not per browser: two people on one machine — or one person
+   * testing two pilot logins, which is the normal case here — must not inherit each other's
+   * language, theme and density. This is also what writes the pointer the pre-paint script reads,
+   * so the next load applies the right language before the first frame instead of after it.
+   */
+  const customerId = session?.customerId;
+  useEffect(() => {
+    setActiveAccount(customerId ?? null);
+  }, [customerId]);
+
   const navigating = useRouterState({ select: (s) => s.status === "pending" });
   const fetching = useIsFetching() > 0;
   const pathname = useRouterState({ select: (s) => s.location.pathname });

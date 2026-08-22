@@ -37,7 +37,7 @@ export function PortalTabbar() {
   const { t } = useTranslation();
   return (
     <nav
-      aria-label="Portal"
+      aria-label={t("shell.navLabel")}
       className="fixed inset-x-0 bottom-0 z-20 flex h-14 border-t border-stroke-subtle bg-surface-1/90 backdrop-blur-md lg:hidden"
     >
       {ITEMS.map((item) => {

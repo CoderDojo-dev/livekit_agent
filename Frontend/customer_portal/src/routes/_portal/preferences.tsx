@@ -2,7 +2,7 @@ import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { Languages, Palette, Volume2 } from "lucide-react";
 import { LOCALES, LOCALE_LABEL, LOCALE_SHORT, useTranslation } from "@/lib/i18n";
 import { Card, Divider, Segmented, SectionLabel, SwitchRow } from "@/components/portal/primitives";
@@ -41,10 +41,12 @@ export const Route = createFileRoute("/_portal/preferences")({
   component: PreferencesScreen,
 });
 
+/* Holds the deck KEY, not the label: this array is built at import time, and the
+   customer's language is not known until render. */
 const SECTIONS = [
-  { id: "appearance", label: copy.preferences.nav.appearance, icon: Palette },
-  { id: "voice", label: copy.preferences.nav.voice, icon: Volume2 },
-  { id: "language", label: copy.preferences.nav.language, icon: Languages },
+  { id: "appearance", icon: Palette },
+  { id: "voice", icon: Volume2 },
+  { id: "language", icon: Languages },
 ] as const;
 
 /**
@@ -110,6 +112,7 @@ function InterfaceLanguageRow() {
  * the database at session start.
  */
 function LanguageSection() {
+  const copy = useCopy();
   const session = usePortalSession();
   const queryClient = useQueryClient();
   const cid = session?.customerId ?? "unknown";
@@ -202,17 +205,20 @@ function LanguageSection() {
 }
 
 function PreferencesScreen() {
+  const copy = useCopy();
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("appearance");
   // Read through the store, not useState: the server render has no
   // localStorage, so a lazy initialiser hydrates the controls out of sync with
   // the document the head script already styled.
   const prefs = usePreferences();
   const update = updatePreferences;
+  /* The section list holds keys; the labels are resolved here, where the locale is known. */
+  const sections = SECTIONS.map((s) => ({ ...s, label: copy.preferences.nav[s.id] }));
 
   return (
     <div className="grid gap-sp-8 lg:grid-cols-[220px_minmax(0,1fr)]">
       <SettingsNav
-        sections={SECTIONS}
+        sections={sections}
         value={section}
         onChange={setSection}
         label={copy.preferences.navLabel}

@@ -1,5 +1,7 @@
 import { type ReactNode } from "react";
 import { ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { useTranslation } from "@/lib/nexus/i18n";
+import type { LucideIcon } from "lucide-react";
 import { STATUS } from "@/lib/nexus/status";
 import { cn } from "@/lib/utils";
 import { formatDelta } from "@/lib/nexus/format";
@@ -261,7 +263,55 @@ const LEVEL_TONE: Record<string, string> = {
   inert: "var(--n-8)",
 };
 
+/**
+ * The squircle that holds an icon — the console's copy of the portal's <IconFrame>.
+ *
+ * Written so the two products' chrome is assembled from the same part: the top bar's destination
+ * glyph, and anywhere else a console screen needs an icon on a plate rather than floating. Same
+ * three sizes, same tones, same 200ms response as the portal's.
+ *
+ * Chapter 4.6 still applies: a squircle, never a true circle.
+ */
+export function IconFrame({
+  icon: Icon,
+  size = "md",
+  tone = "default",
+  className,
+}: {
+  icon: LucideIcon;
+  size?: "sm" | "md" | "lg";
+  tone?: "default" | "strong" | "quiet";
+  className?: string | undefined;
+}) {
+  const box =
+    size === "sm"
+      ? "size-7 rounded-r-2"
+      : size === "lg"
+        ? "size-12 rounded-r-3"
+        : "size-9 rounded-r-2";
+  const glyph = size === "sm" ? "size-3.5" : size === "lg" ? "size-5" : "size-4";
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center border transition-[color,border-color,background-color] duration-200",
+        box,
+        tone === "strong" && "border-stroke-strong bg-surface-4 text-ink-1 shadow-elev-1",
+        tone === "default" &&
+          "border-stroke-subtle bg-surface-3 text-ink-3 group-hover:border-stroke-strong group-hover:text-ink-1",
+        tone === "quiet" && "border-transparent bg-transparent text-ink-4 group-hover:text-ink-2",
+        className,
+      )}
+    >
+      <Icon className={glyph} />
+    </span>
+  );
+}
+
 export function StatusChip({ status, className }: { status: string; className?: string }) {
+  // The truth table holds a translation key, not a word: the chip is the single most repeated
+  // piece of text in the console and it was the reason a French page still said "Suspended".
+  const { t } = useTranslation();
   const def = STATUS[status];
   if (!def) return null;
   const inverted = def.container === "inverted";
@@ -279,7 +329,7 @@ export function StatusChip({ status, className }: { status: string; className?: 
       )}
     >
       <StatusGlyph shape={def.shape} tone={tone} />
-      <span className="t-label whitespace-nowrap">{def.label}</span>
+      <span className="t-label whitespace-nowrap">{t(def.labelKey)}</span>
     </span>
   );
 }

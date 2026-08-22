@@ -5,6 +5,7 @@ import {
   PREFERENCES_KEY,
   applyPreferences,
   readPreferences,
+  setActiveAccount,
   writePreferences,
   type PortalPreferences,
 } from "./preferences";
@@ -202,8 +203,76 @@ describe("the pre-paint head script", () => {
     expect(booted.dir).toBe("rtl");
   });
 
-  it("falls back to English for a locale that is not one of the three", () => {
-    expect(bootDataset(JSON.stringify({ locale: "tlh" })).lang).toBe("en");
-    expect(runtimeDataset(JSON.stringify({ locale: "tlh" })).lang).toBe("en");
+  it("falls back to French for a locale that is not one of the three", () => {
+    // French is the product default in both front ends and for the agent, so an
+    // absent or hand-edited locale must land there and not on English.
+    expect(bootDataset(JSON.stringify({ locale: "tlh" })).lang).toBe("fr");
+    expect(runtimeDataset(JSON.stringify({ locale: "tlh" })).lang).toBe("fr");
+  });
+
+  it("defaults an empty store to French, left to right", () => {
+    const booted = bootDataset(null);
+    expect(booted.lang).toBe("fr");
+    expect(booted.dir).toBe("ltr");
+    expect(DEFAULT_PREFERENCES.locale).toBe("fr");
+  });
+});
+
+/*
+ * Per-account storage.
+ *
+ * The store used to be a single key, so two people sharing a browser — or one person testing two
+ * pilot logins — inherited each other's language and theme. These lock the bucketing down from
+ * both directions: the runtime must write and read the signed-in account's bucket, and the
+ * PRE-PAINT SCRIPT must find the same bucket, because anything it misses is a setting that
+ * flashes wrong for a frame before React corrects it.
+ */
+describe("preferences are scoped to the signed-in account", () => {
+  it("keeps two accounts' settings apart", () => {
+    setActiveAccount("customer-a");
+    writePreferences({ ...DEFAULT_PREFERENCES, locale: "ar" });
+
+    setActiveAccount("customer-b");
+    // B has never chosen anything, so B gets the product default — not A's Arabic.
+    expect(readPreferences().locale).toBe("fr");
+    writePreferences({ ...DEFAULT_PREFERENCES, locale: "en" });
+
+    setActiveAccount("customer-a");
+    expect(readPreferences().locale).toBe("ar");
+    setActiveAccount("customer-b");
+    expect(readPreferences().locale).toBe("en");
+  });
+
+  it("is found by the pre-paint script through the account pointer", () => {
+    setActiveAccount("customer-c");
+    writePreferences({ ...DEFAULT_PREFERENCES, locale: "ar", theme: "light" });
+
+    // The script reads localStorage only; it cannot ask the router who is signed in.
+    freshRoot();
+    new Function(PREFERENCES_BOOT_SCRIPT)();
+    expect(root.lang).toBe("ar");
+    expect(root.dir).toBe("rtl");
+    expect(root.dataset["theme"]).toBe("light");
+  });
+
+  it("inherits the pre-scoping shared key once, so nobody loses their settings", () => {
+    setActiveAccount(null);
+    storage.setItem(PREFERENCES_KEY, JSON.stringify({ density: "compact", locale: "en" }));
+
+    setActiveAccount("customer-d");
+    // No bucket of their own yet, so the shared key is the fallback.
+    expect(readPreferences().density).toBe("compact");
+    expect(readPreferences().locale).toBe("en");
+
+    // And the next write moves them into their own bucket.
+    writePreferences({ ...readPreferences(), textSize: "large" });
+    expect(storage.getItem(`${PREFERENCES_KEY}::customer-d`)).toContain('"textSize":"large"');
+  });
+
+  it("drops back to the shared bucket when nobody is signed in", () => {
+    setActiveAccount("customer-e");
+    writePreferences({ ...DEFAULT_PREFERENCES, locale: "ar" });
+    setActiveAccount(null);
+    expect(readPreferences().locale).toBe("fr");
   });
 });

@@ -45,7 +45,7 @@ export function PortalRail({ collapsed, onToggle }: { collapsed: boolean; onTogg
 
   return (
     <nav
-      aria-label="Portal"
+      aria-label={t("shell.navLabel")}
       className={cn(
         "fixed inset-y-0 start-0 z-20 hidden shrink-0 flex-col border-e border-stroke-subtle bg-surface-1 transition-[width] duration-300 lg:flex",
         collapsed ? "w-16" : "w-64",

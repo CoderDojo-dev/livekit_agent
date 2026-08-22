@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { PortalRail } from "./portal-rail";
 import { PortalTopbar } from "./portal-topbar";
 import { PortalTabbar } from "./portal-tabbar";
+import { SceneRootProvider } from "./scene-root";
 import { cn } from "@/lib/utils";
 
 /**
@@ -10,6 +11,14 @@ import { cn } from "@/lib/utils";
  */
 export function PortalShell({ children, scene = false }: { children: ReactNode; scene?: boolean }) {
   const [collapsed, setCollapsed] = useState(false);
+  /*
+   * <main> published to the tree, so a full-bleed backdrop can portal INTO the
+   * content area rather than into the body. State, not a ref: a ref would not
+   * re-render the consumer when the element mounts, and the backdrop has to
+   * wait for a real node before it can position against one. See
+   * components/shell/scene-root.ts for why the other two placements failed.
+   */
+  const [sceneRoot, setSceneRoot] = useState<HTMLElement | null>(null);
 
   return (
     <div className="min-h-screen">
@@ -24,14 +33,19 @@ export function PortalShell({ children, scene = false }: { children: ReactNode; 
       >
         <PortalTopbar />
         <main
+          ref={setSceneRoot}
           className={cn(
-            "flex-1",
+            // `relative` so an absolutely positioned backdrop resolves against
+            // this box, and `isolate` so its negative z-index stays contained
+            // here instead of escaping to the nearest ancestor stacking context
+            // and sliding under the page background.
+            "relative isolate flex-1",
             scene
               ? "flex min-h-0 flex-col overflow-hidden px-sp-8 py-sp-7"
               : "mx-auto w-full max-w-6xl px-sp-8 py-sp-9 pb-20 lg:pb-sp-12",
           )}
         >
-          {children}
+          <SceneRootProvider value={sceneRoot}>{children}</SceneRootProvider>
         </main>
       </div>
     </div>

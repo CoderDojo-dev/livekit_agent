@@ -1,47 +1,72 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The product mark — an authority badge.
+ * The product mark — a board of panels.
  *
- * Reads as "admin": a shield silhouette, which is the universal shorthand for privilege and
- * oversight, with a chevron struck through it for verification. That is what this console does —
- * it is the place decisions are reviewed and vouched for.
+ * Four tiles in a two-by-two grid, the first one filled. That is what this console IS: a set of
+ * surfaces an operator moves between, with one of them open. It reads instantly at 16px, which is
+ * the only size that actually matters here, and it is the counterpart to the customer portal's
+ * mark: the portal is ONE PERSON's account, this is the BOARD that watches all of them.
  *
- * Geometric by construction, per the design bible (chapter 4.6, "no perfect circles"): the shield
- * is six straight segments, never an arc, and the chevron is two. Both are drawn on the same 1.7
- * stroke weight and miter joins as the rest of the iconography.
+ * It replaces two earlier attempts, and both failed for the same reason — they were trying to be
+ * clever rather than legible. A shield-and-tick said "security", which this console is not. A
+ * hub-and-satellites said the right thing but needed five separate shapes and three connecting
+ * strokes to say it, and at 14px that collapses into a smudge.
  *
- * The tile is the inverted chip already used elsewhere (bg-n-12 / text-n-0), so the mark
- * introduces no new surface, radius or ink — and it inverts correctly in the light theme for
- * free, because both values are theme tokens.
+ * THE PLATE MATCHES THE PORTAL'S, exactly.
  *
- * Swapping the identity later means editing this one file; the wordmark string lives separately
- * in lib/nexus/brand.ts.
+ * It used to be `bg-n-12 text-n-0` — a WHITE tile with a black glyph — while the portal's is a dark
+ * plate with a white glyph. Two products sitting side by side with inverted marks do not read as
+ * one platform. The geometry below is copied from the portal's rail header, token for token:
+ * 32px, `rounded-r-2`, a strong hairline, `surface-4` under `ink-1`, one step of elevation. Both
+ * values are theme tokens, so it inverts correctly in the light theme for free.
+ *
+ * Geometric by construction, per the design bible (chapter 4.6, "no perfect circles"): four
+ * rectangles, no arcs. The 1.2 corner radius is the squircle the rest of the product uses, not a
+ * rounding of a circle.
+ *
+ * Swapping the identity later means editing this one file; the wordmark string lives separately in
+ * lib/nexus/brand.ts.
  */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-[26px] shrink-0 items-center justify-center rounded-r-3 bg-n-12 text-n-0",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-r-2 border border-stroke-strong bg-surface-4 text-ink-1 shadow-elev-1",
         className,
       )}
     >
-      <svg viewBox="0 0 16 16" className="size-[14px]" fill="none" aria-hidden="true">
-        {/* Shield: flat shoulders, angled flanks, pointed base. Six segments, zero curves. */}
-        <path
-          d="M8 1.7 L13.4 4.1 L13.4 8.3 L8 14.3 L2.6 8.3 L2.6 4.1 Z"
+      <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" aria-hidden="true">
+        {/* The open panel: filled, so the mark has one anchor the eye lands on first. */}
+        <rect x="3.4" y="3.4" width="7.8" height="7.8" rx="1.2" fill="currentColor" />
+        {/* The three it can move to. */}
+        <rect
+          x="12.8"
+          y="3.4"
+          width="7.8"
+          height="7.8"
+          rx="1.2"
           stroke="currentColor"
           strokeWidth="1.7"
-          strokeLinejoin="miter"
         />
-        {/* Verification chevron. */}
-        <path
-          d="M5.5 7.9 L7.2 9.6 L10.6 6.2"
+        <rect
+          x="3.4"
+          y="12.8"
+          width="7.8"
+          height="7.8"
+          rx="1.2"
           stroke="currentColor"
           strokeWidth="1.7"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
+        />
+        <rect
+          x="12.8"
+          y="12.8"
+          width="7.8"
+          height="7.8"
+          rx="1.2"
+          stroke="currentColor"
+          strokeWidth="1.7"
         />
       </svg>
     </span>

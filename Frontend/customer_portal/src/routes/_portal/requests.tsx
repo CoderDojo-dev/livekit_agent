@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { usePortalSession } from "@/lib/use-portal-session";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle, type Deck } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import { fetchRequests, type RequestItem } from "@/lib/api/requests.server";
 import { REQUEST_TONE, isActiveRequest } from "@/lib/request-status";
@@ -57,13 +57,11 @@ export const Route = createFileRoute("/_portal/requests")({
 
 const PAGE_SIZE = 10;
 
-const TABS = [
-  { id: "active", label: copy.requests.tabs.active },
-  { id: "resolved", label: copy.requests.tabs.resolved },
-  { id: "all", label: copy.requests.tabs.all },
-] as const;
+/* Holds the deck KEY, not the label: this array is built at import time, and the
+   customer's language is not known until render. */
+const TABS = [{ id: "active" }, { id: "resolved" }, { id: "all" }] as const;
 
-function requestTitle(item: RequestItem): string {
+function requestTitle(item: RequestItem, copy: Deck): string {
   return item.subject ?? copy.labels.requestCategory[item.category] ?? item.category;
 }
 
@@ -88,6 +86,7 @@ const PRIORITY_TONE: Record<string, "solid" | "outline" | "dashed" | "muted"> = 
 };
 
 function RequestsScreen() {
+  const copy = useCopy();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("active");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -191,7 +190,7 @@ function RequestsScreen() {
                   tone="strong"
                 />
                 <div className="min-w-0">
-                  <div className="t-title-2 truncate text-ink-1">{requestTitle(hero)}</div>
+                  <div className="t-title-2 truncate text-ink-1">{requestTitle(hero, copy)}</div>
                   {/* Reference, opened-at and priority on one wrapped row. The
                       first two were already here; priority was in the payload
                       and only visible after opening the panel, which is the
@@ -223,7 +222,7 @@ function RequestsScreen() {
         <AnimatedTabs
           tabs={TABS.map((t) => ({
             id: t.id,
-            label: t.label,
+            label: copy.requests.tabs[t.id],
             count: (requestsQuery.data?.items ?? []).filter((r) =>
               t.id === "all"
                 ? true
@@ -274,7 +273,7 @@ function RequestsScreen() {
                     <IconFrame icon={CATEGORY_ICON[r.category] ?? CircleHelp} />
                     <span className="min-w-0 flex-1">
                       <span className="t-body-strong block truncate text-ink-1">
-                        {requestTitle(r)}
+                        {requestTitle(r, copy)}
                       </span>
                       <span className="t-mono-s mt-sp-1 flex flex-wrap items-center gap-sp-4 text-ink-5">
                         <span>{r.reference}</span>
@@ -315,7 +314,7 @@ function RequestsScreen() {
                 </StatusChip>
               }
             >
-              {requestTitle(selected)}
+              {requestTitle(selected, copy)}
             </SectionLabel>
             <Divider className="mt-sp-7" />
             {/* The em dash here was mojibake: the literal had been round-tripped

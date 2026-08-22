@@ -40,10 +40,44 @@ export const DEFAULT_PREFERENCES: ConsolePreferences = {
   textSize: "default",
   showShortcuts: false,
   showNavCounts: true,
-  locale: "en",
+  locale: "fr",
 };
 
 export const PREFERENCES_KEY = "admin_console_preferences";
+
+/**
+ * Pointer to whoever is signed in, written by the shell once the session resolves.
+ *
+ * PREFERENCES ARE PER ACCOUNT, not per browser. The store used to be a single key, which meant
+ * two people sharing a machine — or one person testing two pilot logins, which is the normal case
+ * here — inherited each other's language, theme and density. Signing in as somebody else and
+ * finding the interface in their language is not a preference surviving; it is a preference
+ * leaking.
+ *
+ * The pointer exists because of the PRE-PAINT SCRIPT. That script runs before any bundle, so it
+ * cannot ask the router who is signed in; it can only read localStorage. So the shell writes the
+ * account key here on every session, and the boot script reads this first and the account's own
+ * bucket second. Two reads instead of one, and no flash of the wrong language.
+ *
+ * Scope, stated honestly: this is per account PER BROWSER. It is not a server-side profile and it
+ * does not follow anyone to a second device. Making it do that needs a preferences table and an
+ * endpoint on both front ends, which is a different change.
+ */
+export const ACTIVE_ACCOUNT_KEY = "admin_console_preferences_account";
+
+/** Storage key for one account's bucket. Falls back to the shared key when nobody is known yet. */
+function bucketKey(account: string | null): string {
+  return account ? `${PREFERENCES_KEY}::${account}` : PREFERENCES_KEY;
+}
+
+function activeAccount(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+  } catch {
+    return null;
+  }
+}
 
 /*
  * Storage is user-writable and survives deploys, so a value can be anything: a stale enum from an
@@ -85,7 +119,15 @@ function coerce(raw: string | null): ConsolePreferences {
 export function readPreferences(): ConsolePreferences {
   if (typeof window === "undefined") return DEFAULT_PREFERENCES;
   try {
-    return coerce(window.localStorage.getItem(PREFERENCES_KEY));
+    // This account's bucket first, then the shared key - which is both the
+    // pre-scoping storage and what the login screen writes to before anyone is
+    // known. The fallback is a real migration path: existing settings are
+    // inherited once and written back into the account's own bucket.
+    const account = activeAccount();
+    return coerce(
+      window.localStorage.getItem(bucketKey(account)) ??
+        window.localStorage.getItem(PREFERENCES_KEY),
+    );
   } catch {
     return DEFAULT_PREFERENCES;
   }
@@ -94,7 +136,7 @@ export function readPreferences(): ConsolePreferences {
 export function writePreferences(next: ConsolePreferences): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(next));
+    window.localStorage.setItem(bucketKey(activeAccount()), JSON.stringify(next));
   } catch {
     /* storage disabled — the session-scoped value still applies */
   }
@@ -127,7 +169,12 @@ export const PREFERENCES_BOOT_SCRIPT = [
   "(function(){var d=document.documentElement,p=null;",
   // Read and parse in their own try: a corrupted entry must fall through to the defaults, not
   // abort the whole script and leave <html> bare.
-  "try{var r=localStorage.getItem(" + JSON.stringify(PREFERENCES_KEY) + ");",
+  // Two reads, mirroring readPreferences() above: the signed-in account's own
+  // bucket, then the shared key. The pointer exists precisely because this
+  // script runs before any bundle and cannot ask the router who is signed in.
+  "try{var a=localStorage.getItem(" + JSON.stringify(ACTIVE_ACCOUNT_KEY) + ");",
+  "var k=" + JSON.stringify(PREFERENCES_KEY) + ";",
+  'var r=(a?localStorage.getItem(k+"::"+a):null)||localStorage.getItem(k);',
   "if(r){p=JSON.parse(r);}}catch(e){}",
   'if(!p||typeof p!=="object"){p={};}',
   'try{var t=p.theme==="light"?"light":"dark";d.dataset.theme=t;d.style.colorScheme=t;',
@@ -137,7 +184,9 @@ export const PREFERENCES_BOOT_SCRIPT = [
   'd.dataset.shortcuts=p.showShortcuts===true?"true":"false";',
   // Language and direction must be painted before first render too: hydrating LTR and flipping to
   // RTL one frame later visibly throws the whole layout across the screen.
-  'var l=p.locale==="fr"||p.locale==="ar"?p.locale:"en";d.lang=l;',
+  // French is the product default, so anything unrecognised lands on "fr" here
+  // exactly as it does in coerce() above.
+  'var l=p.locale==="en"||p.locale==="ar"?p.locale:"fr";d.lang=l;',
   'd.dir=l==="ar"?"rtl":"ltr";}catch(e){}})();',
 ].join("");
 
@@ -196,6 +245,30 @@ export function updatePreferences(patch: Partial<ConsolePreferences>): ConsolePr
   writePreferences(next);
   notify();
   return next;
+}
+
+/**
+ * Bind the store to a signed-in account.
+ *
+ * Called by the shell once the session resolves. The pointer is written first so the pre-paint
+ * script can find this account's bucket on the NEXT load, then the store re-reads and the
+ * document is restyled — so switching accounts in one tab moves the console to the new person's
+ * language and theme immediately rather than leaving them in the previous operator's.
+ *
+ * Per account PER BROWSER. Not a server-side profile; it does not follow anyone to a second
+ * machine. That needs a preferences table and an endpoint, which is a different change.
+ */
+export function setActiveAccount(account: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
+    if (current === (account ?? null)) return;
+    if (account) window.localStorage.setItem(ACTIVE_ACCOUNT_KEY, account);
+    else window.localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+  } catch {
+    /* storage disabled - the session-scoped value still applies */
+  }
+  syncPreferences();
 }
 
 /** Re-read storage into the store. Used once on mount as the boot fallback. */

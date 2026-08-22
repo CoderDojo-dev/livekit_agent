@@ -1,4 +1,4 @@
-import { copy } from "@/lib/copy";
+import { copyEn } from "@/lib/copy";
 
 /**
  * Mirror of the payload published by apps/agent-worker/src/frontend_events.py.
@@ -77,7 +77,7 @@ const DONE: Record<string, string> = {
 /**
  * Failure wording. Deliberately non-technical and non-alarming: the customer is
  * told what did not happen, never why. The reason is not on this channel, and
- * even if it were, a gateway or policy message is not customer copy.
+ * even if it were, a gateway or policy message is not customer copyEn.
  */
 const FAILED: Record<string, string> = {
   knowledge_search: "Could not find that just now",
@@ -105,14 +105,20 @@ const FAILED: Record<string, string> = {
  * A tool added upstream therefore degrades to acceptable wording instead of
  * either crashing or printing a symbol.
  */
+/*
+ * Plain module function, called from LiveStream during render. It reads the ENGLISH deck because
+ * its two strings are generic fallbacks for a tool whose own label the worker did not supply; the
+ * caller passes the localised label whenever there is one. Threading the deck through here for two
+ * fallbacks would put a React dependency in a pure lib module.
+ */
 export function toolEventText(event: ToolEvent): string {
   const table = event.status === "error" ? FAILED : DONE;
   const mapped = table[event.name];
   if (mapped) return mapped;
   if (event.label && event.label !== "Service action") return event.label;
   return event.status === "error"
-    ? copy.assistant.tools.genericFailed
-    : copy.assistant.tools.genericDone;
+    ? copyEn.assistant.tools.genericFailed
+    : copyEn.assistant.tools.genericDone;
 }
 
 /**

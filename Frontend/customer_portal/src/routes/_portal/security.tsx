@@ -4,7 +4,7 @@ import { usePortalSession } from "@/lib/use-portal-session";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { History, KeyRound, Laptop, Monitor, MonitorSmartphone, Smartphone } from "lucide-react";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle, type Deck } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import { changePassword, fetchPortalSessions, revokeAllSessions } from "@/lib/api/account.server";
 import { errorMessage } from "@/lib/api/errors";
@@ -38,15 +38,18 @@ export const Route = createFileRoute("/_portal/security")({
   component: SecurityScreen,
 });
 
+/* Holds the deck KEY, not the label: this array is built at import time, and the
+   customer's language is not known until render. */
 const SECTIONS = [
-  { id: "signIn", label: copy.security.nav.signIn, icon: KeyRound },
-  { id: "sessions", label: copy.security.nav.sessions, icon: MonitorSmartphone },
-  { id: "activity", label: copy.security.nav.activity, icon: History },
+  { id: "signIn", icon: KeyRound },
+  { id: "sessions", icon: MonitorSmartphone },
+  { id: "activity", icon: History },
 ] as const;
 
 const DEVICE_ICON = [Laptop, Smartphone, Monitor];
 
 function ChangePasswordPanel() {
+  const copy = useCopy();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
@@ -129,7 +132,7 @@ function ChangePasswordPanel() {
   );
 }
 
-async function onRevokeAll(router: ReturnType<typeof useRouter>) {
+async function onRevokeAll(router: ReturnType<typeof useRouter>, copy: Deck) {
   try {
     const { revoked } = await revokeAllSessions();
     toast.success(copy.security.revokedCount(revoked));
@@ -140,6 +143,7 @@ async function onRevokeAll(router: ReturnType<typeof useRouter>) {
 }
 
 function SecurityScreen() {
+  const copy = useCopy();
   const router = useRouter();
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("signIn");
   const session = usePortalSession();
@@ -158,12 +162,15 @@ function SecurityScreen() {
     return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   }
 
+  /* The section list holds keys; the labels are resolved here, where the locale is known. */
+  const sections = SECTIONS.map((s) => ({ ...s, label: copy.security.nav[s.id] }));
+
   const { password_changed_at: passwordChangedAt, sessions } = query.data;
 
   return (
     <div className="grid gap-sp-8 lg:grid-cols-[220px_minmax(0,1fr)]">
       <SettingsNav
-        sections={SECTIONS}
+        sections={sections}
         value={section}
         onChange={setSection}
         label={copy.security.navLabel}
@@ -194,7 +201,11 @@ function SecurityScreen() {
             <SectionLabel
               right={
                 sessions.length > 0 ? (
-                  <Button variant="secondary" size="sm" onClick={() => void onRevokeAll(router)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void onRevokeAll(router, copy)}
+                  >
                     {copy.security.signOutAll}
                   </Button>
                 ) : null

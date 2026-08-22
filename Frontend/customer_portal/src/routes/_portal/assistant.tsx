@@ -3,7 +3,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAgent, useSessionContext } from "@livekit/components-react";
 import { AnimatePresence, motion } from "motion/react";
-import { AudioLines, Mic, MicOff, PhoneCall, PhoneOff, LockKeyhole } from "lucide-react";
+import {
+  AudioLines,
+  Captions,
+  CaptionsOff,
+  LockKeyhole,
+  Mic,
+  MicOff,
+  PhoneCall,
+  PhoneOff,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { Orb } from "@/components/orb/orb";
 import { OrbPlinth } from "@/components/orb/orb-plinth";
 import { ORB_SIZE, type OrbState } from "@/lib/orb-config";
@@ -14,15 +25,17 @@ import { useCustomerName } from "@/hooks/use-customer-name";
 import { usePortalSession } from "@/lib/use-portal-session";
 import { isWriteTool, type ToolEvent } from "@/lib/tool-events";
 import { VoiceSessionProvider } from "@/components/assistant/voice-session";
+import { useSpeaker } from "@/components/assistant/speaker";
 import { useParticipantName } from "@/components/assistant/participant-name";
 import { StartAudioButton } from "@/components/assistant/start-audio-button";
 import { LiveStream } from "@/components/assistant/live-stream";
 import { SceneBackdrop } from "@/components/assistant/scene-backdrop";
-import { Button, Card, IconButton, StatusChip } from "@/components/portal/primitives";
-import { T_BASE, T_MICRO, T_PANEL, T_STAGE } from "@/components/portal/data";
+import { Button, IconButton, StatusChip } from "@/components/portal/primitives";
+import { Modal, T_BASE, T_MICRO, T_PANEL, T_STAGE } from "@/components/portal/data";
+import { updatePreferences, usePreferences } from "@/lib/preferences";
 import { duration } from "@/lib/format";
 import { turnCount } from "@/lib/conversation";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { reportVoiceEvent } from "@/lib/api/voice.server";
 import { fetchConversations } from "@/lib/api/activity.server";
 import { qk } from "@/lib/query-keys";
@@ -61,6 +74,7 @@ function AssistantScreen() {
 }
 
 function AssistantStage() {
+  const copy = useCopy();
   const session = useSessionContext();
   const agent = useAgent();
   const name = useParticipantName();
@@ -72,6 +86,10 @@ function AssistantStage() {
   const [callId, setCallId] = useState(0);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [hadWriteTools, setHadWriteTools] = useState(false);
+  // The summary is a dialog now, so it needs a dismissed flag: without one,
+  // closing it would immediately reopen on the next render, since the condition
+  // that shows it ("a call has finished") stays true until the next call.
+  const [summaryDismissed, setSummaryDismissed] = useState(false);
 
   const connected = session.isConnected;
   // connectionState is the only reliable latch: isConnected oscillates while
@@ -104,6 +122,7 @@ function AssistantStage() {
     if (starting || connected) return;
     setError(null);
     setStarting(true);
+    setSummaryDismissed(false);
     setCallId((n) => n + 1);
     void reportVoiceEvent({
       data: { event: "start_session_clicked", details: { surface: "portal" } },
@@ -124,7 +143,7 @@ function AssistantStage() {
     } finally {
       setStarting(false);
     }
-  }, [starting, connected, session]);
+  }, [starting, connected, session, copy.assistant.errors.generic]);
 
   const end = useCallback(async () => {
     setError(null);
@@ -347,48 +366,115 @@ function AssistantStage() {
       )}
 
       {/* SUMMARY — real duration from server, real turn count from recap query.
-          Stays below the stage, outside the grid. */}
-      {!inCall && startedAt ? (
-        <Card className="relative z-10 w-full max-w-lg">
-          <div className="t-micro-2 text-ink-5">{copy.assistant.summary.heading}</div>
-          <div className="mt-sp-5 grid grid-cols-2 gap-sp-6">
-            <MetricPair
-              label={copy.assistant.summary.duration}
-              value={
-                lastCall?.duration_seconds != null
-                  ? duration(lastCall.duration_seconds)
-                  : duration((Date.now() - startedAt) / 1000)
-              }
-            />
-            <MetricPair
-              label={copy.assistant.summary.turns}
-              value={
-                lastCall ? String(turnCount(lastCall.turns)) : copy.assistant.summary.turnsPending
-              }
-            />
-          </div>
-          <p className="t-caption mt-sp-6 text-ink-4">{copy.assistant.summary.savedNote}</p>
-        </Card>
-      ) : null}
+          It used to be a card wedged under the stage, where it competed with
+          the orb for the middle of the screen and could be missed entirely on a
+          short viewport. A finished call is an EVENT: it takes the centre, puts
+          the scene out of focus behind it, and is dismissed deliberately. */}
+      <Modal
+        open={!inCall && startedAt !== null && !summaryDismissed}
+        onClose={() => setSummaryDismissed(true)}
+        title={copy.assistant.summary.title}
+        subtitle={copy.assistant.summary.subtitle}
+        footer={
+          <Button variant="primary" onClick={() => setSummaryDismissed(true)}>
+            {copy.assistant.summary.dismiss}
+          </Button>
+        }
+      >
+        <div className="grid grid-cols-2 gap-sp-6">
+          <MetricPair
+            label={copy.assistant.summary.duration}
+            value={
+              lastCall?.duration_seconds != null
+                ? duration(lastCall.duration_seconds)
+                : duration((Date.now() - (startedAt ?? Date.now())) / 1000)
+            }
+          />
+          <MetricPair
+            label={copy.assistant.summary.turns}
+            value={
+              lastCall ? String(turnCount(lastCall.turns)) : copy.assistant.summary.turnsPending
+            }
+          />
+        </div>
+        <p className="t-caption mt-sp-6 text-ink-4">{copy.assistant.summary.savedNote}</p>
+      </Modal>
     </div>
   );
 }
 
+/**
+ * The in-call control bar.
+ *
+ * It carried two controls — microphone and End — which left the two most common
+ * mid-call needs with no answer on screen: silencing the assistant when someone
+ * walks into the room, and reading along when a word does not come through.
+ * Four controls now, End in the middle where it has always been, inputs on one
+ * side and outputs on the other:
+ *
+ *     [ mic ]  [ captions ]   End   [ speaker ]
+ *
+ * EVERY ONE OF THEM IS REAL. The microphone publishes or unpublishes the track;
+ * captions write the same preference the Preferences screen owns and which
+ * LiveStream already reads; the speaker drives RoomAudioRenderer's `muted` prop
+ * through the session provider.
+ *
+ * There is deliberately NO keyboard/text control, even though the reference
+ * layout has one. The agent-worker has no text-input path — no `lk.chat` topic
+ * handler, no text-enabled room input — so a keyboard button would open a box
+ * that sends into nothing. A control that looks like a feature and is not is
+ * worse than a missing one.
+ */
 function CallBar({ onEnd }: { onEnd: () => void }) {
+  const copy = useCopy();
   const { microphoneToggle } = useInputControls();
-  const muted = !microphoneToggle.enabled;
+  const speaker = useSpeaker();
+  const { captions } = usePreferences();
+  const micMuted = !microphoneToggle.enabled;
+
   return (
-    <div className="z-callbar flex items-center gap-sp-4 rounded-r-5 border border-stroke-default bg-surface-2 p-sp-3 shadow-elev-3">
+    <div className="z-callbar flex items-center gap-sp-3 rounded-r-5 border border-stroke-default bg-surface-2 p-sp-3 shadow-elev-3">
       <IconButton
-        label={muted ? copy.assistant.controls.unmute : copy.assistant.controls.mute}
+        label={micMuted ? copy.assistant.controls.unmute : copy.assistant.controls.mute}
+        aria-pressed={micMuted}
         onClick={() => void microphoneToggle.toggle()}
+        className={micMuted ? "border-stroke-strong bg-surface-4 text-ink-1" : undefined}
       >
-        {muted ? <MicOff size={16} strokeWidth={1.5} /> : <Mic size={16} strokeWidth={1.5} />}
+        {micMuted ? <MicOff size={16} strokeWidth={1.5} /> : <Mic size={16} strokeWidth={1.5} />}
       </IconButton>
+
+      <IconButton
+        label={captions ? copy.assistant.controls.captionsOff : copy.assistant.controls.captionsOn}
+        aria-pressed={captions}
+        onClick={() => updatePreferences({ captions: !captions })}
+        className={captions ? "border-stroke-strong bg-surface-4 text-ink-1" : undefined}
+      >
+        {captions ? (
+          <Captions size={16} strokeWidth={1.5} />
+        ) : (
+          <CaptionsOff size={16} strokeWidth={1.5} />
+        )}
+      </IconButton>
+
       <Button variant="danger" size="sm" onClick={onEnd}>
         <PhoneOff size={15} strokeWidth={1.5} />
         {copy.assistant.end}
       </Button>
+
+      <IconButton
+        label={
+          speaker.muted ? copy.assistant.controls.speakerOn : copy.assistant.controls.speakerOff
+        }
+        aria-pressed={speaker.muted}
+        onClick={speaker.toggle}
+        className={speaker.muted ? "border-stroke-strong bg-surface-4 text-ink-1" : undefined}
+      >
+        {speaker.muted ? (
+          <VolumeX size={16} strokeWidth={1.5} />
+        ) : (
+          <Volume2 size={16} strokeWidth={1.5} />
+        )}
+      </IconButton>
     </div>
   );
 }

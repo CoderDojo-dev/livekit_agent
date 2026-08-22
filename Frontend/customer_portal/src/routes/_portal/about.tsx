@@ -11,7 +11,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { Card, Divider, IconFrame, SectionLabel, StatusChip } from "@/components/portal/primitives";
 import { PageSection } from "@/components/portal/data";
 
@@ -40,6 +40,7 @@ export const Route = createFileRoute("/_portal/about")({
 const STEP_ICONS: LucideIcon[] = [Mic, Waves, Cog, ShieldCheck];
 
 function AboutScreen() {
+  const copy = useCopy();
   return (
     <div className="mx-auto max-w-3xl space-y-sp-9">
       {/*

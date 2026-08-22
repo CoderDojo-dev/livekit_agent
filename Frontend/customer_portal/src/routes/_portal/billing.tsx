@@ -14,7 +14,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import {
   fetchBalance,
@@ -102,6 +102,7 @@ function lastSettled(payments: PaymentItem[]): PaymentItem | undefined {
 }
 
 function BillingScreen() {
+  const copy = useCopy();
   const session = usePortalSession();
   const cid = session?.customerId ?? "unknown";
   const [page, setPage] = useState(0);

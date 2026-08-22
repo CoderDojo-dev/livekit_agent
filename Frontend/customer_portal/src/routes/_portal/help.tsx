@@ -9,7 +9,7 @@ import {
   ReceiptText,
   Shield,
 } from "lucide-react";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { Button, Card, IconFrame, SectionLabel } from "@/components/portal/primitives";
 import { Disclosure, PageSection } from "@/components/portal/data";
 
@@ -40,6 +40,7 @@ const HELP_TOPICS = [
 ] as const;
 
 function HelpScreen() {
+  const copy = useCopy();
   return (
     <div className="space-y-sp-9">
       {/*

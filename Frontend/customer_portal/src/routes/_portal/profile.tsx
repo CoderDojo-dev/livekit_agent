@@ -20,16 +20,18 @@ import {
 } from "@/components/portal/data";
 import { SettingsNav } from "@/components/portal/settings-nav";
 import { fetchProfileDetail } from "@/lib/api/me.server";
-import { brand, copy, pageTitle } from "@/lib/copy";
+import { brand, useCopy, pageTitle } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import { usePortalSession } from "@/lib/use-portal-session";
 import { cn } from "@/lib/utils";
 
+/* Holds the deck KEY, not the label: this array is built at import time, and the
+   customer's language is not known until render. */
 const SECTIONS = [
-  { id: "identity", label: copy.profile.nav.identity, icon: UserRound },
-  { id: "contact", label: copy.profile.nav.contact, icon: Mail },
-  { id: "addresses", label: copy.profile.nav.addresses, icon: MapPin },
-  { id: "locale", label: copy.profile.nav.locale, icon: Languages },
+  { id: "identity", icon: UserRound },
+  { id: "contact", icon: Mail },
+  { id: "addresses", icon: MapPin },
+  { id: "locale", icon: Languages },
 ] as const;
 
 /**
@@ -43,6 +45,7 @@ const SECTIONS = [
  * button confirms itself without a toast having to say "copied" twice.
  */
 function CopyButton({ value }: { value: string }) {
+  const copy = useCopy();
   const [done, setDone] = useState(false);
 
   async function onCopy() {
@@ -114,6 +117,7 @@ export const Route = createFileRoute("/_portal/profile")({
 });
 
 function ProfilePage() {
+  const copy = useCopy();
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("identity");
 
   const session = usePortalSession();
@@ -152,6 +156,9 @@ function ProfilePage() {
     );
   }
 
+  /* The section list holds keys; the labels are resolved here, where the locale is known. */
+  const sections = SECTIONS.map((s) => ({ ...s, label: copy.profile.nav[s.id] }));
+
   const me = query.data;
   const locale = localeFor(me.preferred_language);
   const numberSample = new Intl.NumberFormat(locale.tag).format(1234.56);
@@ -160,7 +167,7 @@ function ProfilePage() {
   return (
     <div className="grid gap-sp-7 lg:grid-cols-[200px_1fr]">
       <SettingsNav
-        sections={SECTIONS}
+        sections={sections}
         value={section}
         onChange={setSection}
         label={copy.profile.navLabel}

@@ -73,6 +73,58 @@ const en = {
   "nav.audit": "Audit",
   "nav.settings": "Settings",
 
+  /* ---- page heads: the top bar's title and subtitle, on every screen ---- */
+  "page.overview.subtitle": "Observed support KPIs, advisor availability and reported services.",
+  "page.customers.subtitle": "Search CRM customer records and open customer details.",
+  "page.escalations.subtitle": "Handoffs from the AI to a manager agent or a human advisor.",
+  "page.tickets.subtitle": "Mirrored view of support tickets, read-only.",
+  "page.knowledge.subtitle": "Sources the AI agent reads before it answers.",
+  "page.policies.subtitle": "Governance thresholds enforced at runtime.",
+  "page.reference.subtitle": "Admin-managed catalogs the agent reads at runtime.",
+  "page.calls.subtitle": "End-of-call records across all customer sessions.",
+  "page.advisors.subtitle": "Registry, availability and capacity.",
+  "page.availability.subtitle": "Coverage across the rota.",
+  "page.callbacks.subtitle": "Scheduled return calls awaiting an advisor.",
+  "page.notifications.subtitle":
+    "Written confirmations the platform attempted, and how they landed.",
+  "page.decisions.subtitle": "Every policy verdict and the actions it authorized.",
+  "page.analytics.subtitle": "Deep metrics across volume, quality and cost.",
+  "page.agents.subtitle": "Review the agent catalog and observed activity.",
+  "page.audit.subtitle": "Append-only ledger, integrity verification and retention operations.",
+  "page.settings.subtitle": "Account and session security.",
+
+  /* ---- status vocabulary (lib/nexus/status.ts, chapter 1.7) ---- */
+  "status.active": "Active",
+  "status.inactive": "Inactive",
+  "status.invited": "Invited",
+  "status.suspended": "Suspended",
+  "status.pending": "Pending",
+  "status.open": "Open",
+  "status.in_progress": "In Progress",
+  "status.resolved": "Resolved",
+  "status.closed": "Closed",
+  "status.escalated": "Escalated",
+  "status.indexed": "Indexed",
+  "status.processing": "Processing",
+  "status.failed": "Failed",
+  "status.queued": "Queued",
+  "status.paid": "Paid",
+  "status.overdue": "Overdue",
+  "status.refunded": "Refunded",
+  "status.online": "Online",
+  "status.away": "Away",
+  "status.offline": "Offline",
+  "status.on_call": "On call",
+  "status.draft": "Draft",
+  "status.published": "Published",
+  "status.archived": "Archived",
+  "status.enabled": "Enabled",
+  "status.disabled": "Disabled",
+  "status.reachable": "Reachable",
+  "status.degraded": "Degraded",
+  "status.unavailable": "Unavailable",
+  "status.unknown": "Unknown",
+
   /* ---- shell ---- */
   "shell.signOut": "Sign out",
   "shell.openNavigation": "Open navigation",
@@ -80,6 +132,8 @@ const en = {
   "shell.theme.dark": "Switch to dark theme",
   "shell.language": "Language",
   "shell.primaryNavigation": "Primary",
+  "shell.account": "Account",
+  "shell.secure": "SECURE",
 
   /* ---- repeated vocabulary ---- */
   "common.search": "Search",
@@ -132,6 +186,61 @@ const fr: Dictionary = {
   "nav.audit": "Audit",
   "nav.settings": "Paramètres",
 
+  "page.overview.subtitle":
+    "Indicateurs du support observ\u00e9s, disponibilit\u00e9 des conseillers et services signal\u00e9s.",
+  "page.customers.subtitle":
+    "Rechercher les fiches clients du CRM et ouvrir le d\u00e9tail d'un client.",
+  "page.escalations.subtitle":
+    "Passages de l'IA vers un agent superviseur ou un conseiller humain.",
+  "page.tickets.subtitle": "Vue miroir des tickets de support, en lecture seule.",
+  "page.knowledge.subtitle": "Les sources que l'agent IA consulte avant de r\u00e9pondre.",
+  "page.policies.subtitle": "Seuils de gouvernance appliqu\u00e9s \u00e0 l'ex\u00e9cution.",
+  "page.reference.subtitle":
+    "Catalogues g\u00e9r\u00e9s par l'administration et lus par l'agent \u00e0 l'ex\u00e9cution.",
+  "page.calls.subtitle": "Comptes rendus de fin d'appel, toutes sessions clients confondues.",
+  "page.advisors.subtitle": "Registre, disponibilit\u00e9 et capacit\u00e9.",
+  "page.availability.subtitle": "Couverture sur l'ensemble du planning.",
+  "page.callbacks.subtitle": "Rappels programm\u00e9s en attente d'un conseiller.",
+  "page.notifications.subtitle":
+    "Confirmations \u00e9crites tent\u00e9es par la plateforme, et leur aboutissement.",
+  "page.decisions.subtitle": "Chaque verdict de politique et les actions qu'il a autoris\u00e9es.",
+  "page.analytics.subtitle":
+    "M\u00e9triques d\u00e9taill\u00e9es sur le volume, la qualit\u00e9 et le co\u00fbt.",
+  "page.agents.subtitle": "Consulter le catalogue des agents et l'activit\u00e9 observ\u00e9e.",
+  "page.audit.subtitle":
+    "Journal en ajout seul, v\u00e9rification d'int\u00e9grit\u00e9 et op\u00e9rations de r\u00e9tention.",
+  "page.settings.subtitle": "S\u00e9curit\u00e9 du compte et des sessions.",
+
+  "status.active": "Actif",
+  "status.inactive": "Inactif",
+  "status.invited": "Invité",
+  "status.suspended": "Suspendu",
+  "status.pending": "En attente",
+  "status.open": "Ouvert",
+  "status.in_progress": "En cours",
+  "status.resolved": "Résolu",
+  "status.closed": "Clôturé",
+  "status.escalated": "Escaladé",
+  "status.indexed": "Indexé",
+  "status.processing": "Traitement",
+  "status.failed": "Échec",
+  "status.queued": "En file",
+  "status.paid": "Payé",
+  "status.overdue": "En retard",
+  "status.refunded": "Remboursé",
+  "status.online": "En ligne",
+  "status.away": "Absent",
+  "status.offline": "Hors ligne",
+  "status.on_call": "En appel",
+  "status.draft": "Brouillon",
+  "status.published": "Publié",
+  "status.archived": "Archivé",
+  "status.enabled": "Activé",
+  "status.disabled": "Désactivé",
+  "status.reachable": "Joignable",
+  "status.degraded": "Dégradé",
+  "status.unavailable": "Indisponible",
+  "status.unknown": "Inconnu",
   "shell.signOut": "Se déconnecter",
   "shell.openNavigation": "Ouvrir la navigation",
   "shell.theme.light": "Passer au thème clair",
@@ -184,12 +293,79 @@ const ar: Dictionary = {
   "nav.audit": "التدقيق",
   "nav.settings": "الإعدادات",
 
+  "page.overview.subtitle":
+    "\u0645\u0624\u0634\u0631\u0627\u062a \u0627\u0644\u062f\u0639\u0645 \u0627\u0644\u0645\u0631\u0635\u0648\u062f\u0629 \u0648\u062a\u0648\u0641\u0651\u0631 \u0627\u0644\u0645\u0633\u062a\u0634\u0627\u0631\u064a\u0646 \u0648\u0627\u0644\u062e\u062f\u0645\u0627\u062a \u0627\u0644\u0645\u0628\u0644\u0651\u063a \u0639\u0646\u0647\u0627.",
+  "page.customers.subtitle":
+    "\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0633\u062c\u0644\u0627\u062a \u0627\u0644\u0639\u0645\u0644\u0627\u0621 \u0648\u0641\u062a\u062d \u062a\u0641\u0627\u0635\u064a\u0644 \u0627\u0644\u0639\u0645\u064a\u0644.",
+  "page.escalations.subtitle":
+    "\u062a\u062d\u0648\u064a\u0644\u0627\u062a \u0645\u0646 \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a \u0625\u0644\u0649 \u0648\u0643\u064a\u0644 \u0645\u0634\u0631\u0641 \u0623\u0648 \u0645\u0633\u062a\u0634\u0627\u0631 \u0628\u0634\u0631\u064a.",
+  "page.tickets.subtitle":
+    "\u0639\u0631\u0636 \u0645\u0637\u0627\u0628\u0642 \u0644\u062a\u0630\u0627\u0643\u0631 \u0627\u0644\u062f\u0639\u0645\u060c \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0641\u0642\u0637.",
+  "page.knowledge.subtitle":
+    "\u0627\u0644\u0645\u0635\u0627\u062f\u0631 \u0627\u0644\u062a\u064a \u064a\u0642\u0631\u0623\u0647\u0627 \u0627\u0644\u0648\u0643\u064a\u0644 \u0642\u0628\u0644 \u0627\u0644\u0625\u062c\u0627\u0628\u0629.",
+  "page.policies.subtitle":
+    "\u062d\u062f\u0648\u062f \u0627\u0644\u062d\u0648\u0643\u0645\u0629 \u0627\u0644\u0645\u0637\u0628\u064e\u0651\u0642\u0629 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u062a\u0634\u063a\u064a\u0644.",
+  "page.reference.subtitle":
+    "\u0627\u0644\u0643\u062a\u0627\u0644\u0648\u062c\u0627\u062a \u0627\u0644\u062a\u064a \u062a\u062f\u064a\u0631\u0647\u0627 \u0627\u0644\u0625\u062f\u0627\u0631\u0629 \u0648\u064a\u0642\u0631\u0623\u0647\u0627 \u0627\u0644\u0648\u0643\u064a\u0644 \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u062a\u0634\u063a\u064a\u0644.",
+  "page.calls.subtitle":
+    "\u0633\u062c\u0644\u0627\u062a \u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u0645\u0643\u0627\u0644\u0645\u0629 \u0639\u0628\u0631 \u062c\u0645\u064a\u0639 \u062c\u0644\u0633\u0627\u062a \u0627\u0644\u0639\u0645\u0644\u0627\u0621.",
+  "page.advisors.subtitle":
+    "\u0627\u0644\u0633\u062c\u0644 \u0648\u0627\u0644\u062a\u0648\u0641\u0651\u0631 \u0648\u0627\u0644\u0637\u0627\u0642\u0629 \u0627\u0644\u0627\u0633\u062a\u064a\u0639\u0627\u0628\u064a\u0629.",
+  "page.availability.subtitle":
+    "\u0627\u0644\u062a\u063a\u0637\u064a\u0629 \u0639\u0644\u0649 \u0643\u0627\u0645\u0644 \u062c\u062f\u0648\u0644 \u0627\u0644\u0645\u0646\u0627\u0648\u0628\u0627\u062a.",
+  "page.callbacks.subtitle":
+    "\u0645\u0643\u0627\u0644\u0645\u0627\u062a \u0645\u0639\u0627\u0648\u062f\u0629 \u0645\u062c\u062f\u0648\u0644\u0629 \u0641\u064a \u0627\u0646\u062a\u0638\u0627\u0631 \u0645\u0633\u062a\u0634\u0627\u0631.",
+  "page.notifications.subtitle":
+    "\u0627\u0644\u062a\u0623\u0643\u064a\u062f\u0627\u062a \u0627\u0644\u0645\u0643\u062a\u0648\u0628\u0629 \u0627\u0644\u062a\u064a \u062d\u0627\u0648\u0644\u062a \u0627\u0644\u0645\u0646\u0635\u0629 \u0625\u0631\u0633\u0627\u0644\u0647\u0627\u060c \u0648\u0646\u062a\u064a\u062c\u062a\u0647\u0627.",
+  "page.decisions.subtitle":
+    "\u0643\u0644 \u062d\u0643\u0645 \u0633\u064a\u0627\u0633\u0629 \u0648\u0627\u0644\u0625\u062c\u0631\u0627\u0621\u0627\u062a \u0627\u0644\u062a\u064a \u0623\u0630\u0646 \u0628\u0647\u0627.",
+  "page.analytics.subtitle":
+    "\u0645\u0642\u0627\u064a\u064a\u0633 \u0645\u0641\u0635\u0651\u0644\u0629 \u0644\u0644\u062d\u062c\u0645 \u0648\u0627\u0644\u062c\u0648\u062f\u0629 \u0648\u0627\u0644\u062a\u0643\u0644\u0641\u0629.",
+  "page.agents.subtitle":
+    "\u0645\u0631\u0627\u062c\u0639\u0629 \u0643\u062a\u0627\u0644\u0648\u062c \u0627\u0644\u0648\u0643\u0644\u0627\u0621 \u0648\u0627\u0644\u0646\u0634\u0627\u0637 \u0627\u0644\u0645\u0631\u0635\u0648\u062f.",
+  "page.audit.subtitle":
+    "\u0633\u062c\u0644 \u0628\u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0641\u0642\u0637\u060c \u0648\u0627\u0644\u062a\u062d\u0642\u0642 \u0645\u0646 \u0627\u0644\u0633\u0644\u0627\u0645\u0629 \u0648\u0639\u0645\u0644\u064a\u0627\u062a \u0627\u0644\u0627\u062d\u062a\u0641\u0627\u0638.",
+  "page.settings.subtitle":
+    "\u0623\u0645\u0627\u0646 \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0644\u062c\u0644\u0633\u0627\u062a.",
+
+  "status.active": "نشط",
+  "status.inactive": "غير نشط",
+  "status.invited": "مدعو",
+  "status.suspended": "موقوف",
+  "status.pending": "قيد الانتظار",
+  "status.open": "مفتوح",
+  "status.in_progress": "قيد التنفيذ",
+  "status.resolved": "تم الحل",
+  "status.closed": "مغلق",
+  "status.escalated": "مُصعَّد",
+  "status.indexed": "مفهرس",
+  "status.processing": "قيد المعالجة",
+  "status.failed": "فشل",
+  "status.queued": "في الطابور",
+  "status.paid": "مدفوع",
+  "status.overdue": "متأخر",
+  "status.refunded": "مُسترد",
+  "status.online": "متصل",
+  "status.away": "غائب",
+  "status.offline": "غير متصل",
+  "status.on_call": "في مكالمة",
+  "status.draft": "مسودة",
+  "status.published": "منشور",
+  "status.archived": "مؤرشف",
+  "status.enabled": "مفعّل",
+  "status.disabled": "معطّل",
+  "status.reachable": "يمكن الوصول",
+  "status.degraded": "متدهور",
+  "status.unavailable": "غير متوفر",
+  "status.unknown": "غير معروف",
   "shell.signOut": "تسجيل الخروج",
   "shell.openNavigation": "فتح التنقل",
   "shell.theme.light": "التبديل إلى الوضع الفاتح",
   "shell.theme.dark": "التبديل إلى الوضع الداكن",
   "shell.language": "اللغة",
   "shell.primaryNavigation": "الرئيسية",
+  "shell.account": "الحساب",
+  "shell.secure": "آمن",
 
   "common.search": "بحث",
   "common.save": "حفظ التغييرات",

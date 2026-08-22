@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Bell, BellOff, Mail, MessageSquare, MessagesSquare } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { copy } from "@/lib/copy";
+import { useCopy, type Deck } from "@/lib/copy";
 import { useTranslation } from "@/lib/i18n";
 import { relative } from "@/lib/format";
 import type { NotificationItem } from "@/lib/api/notifications.server";
@@ -43,14 +43,16 @@ const STATUS_TONE: Record<NotificationItem["status"], "outline" | "dashed" | "mu
   failed: "muted",
 };
 
-function notificationMessage(item: NotificationItem): string {
+/** Takes the deck, so a template name reads in the customer's language rather than in ours. */
+function notificationMessage(item: NotificationItem, copy: Deck): string {
   const template = item.template_code
-    ? copy.notificationTemplates[item.template_code as keyof typeof copy.notificationTemplates]
+    ? copy.notificationTemplates[item.template_code as keyof Deck["notificationTemplates"]]
     : undefined;
   return template ?? copy.notifications.genericMessage;
 }
 
 export function NotificationTray({ items }: { items: NotificationItem[] }) {
+  const copy = useCopy();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -122,7 +124,7 @@ export function NotificationTray({ items }: { items: NotificationItem[] }) {
                       <div className="flex items-start gap-sp-5">
                         <IconFrame icon={CHANNEL_ICON[item.channel] ?? Bell} size="sm" />
                         <div className="min-w-0 flex-1">
-                          <div className="t-ui text-ink-1">{notificationMessage(item)}</div>
+                          <div className="t-ui text-ink-1">{notificationMessage(item, copy)}</div>
                           <div className="mt-sp-2 flex items-center gap-sp-4">
                             <StatusChip tone={STATUS_TONE[item.status] ?? "muted"}>
                               {copy.labels.notificationStatus[item.status] ?? item.status}

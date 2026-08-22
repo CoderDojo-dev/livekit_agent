@@ -14,7 +14,7 @@ import {
   Search,
   type LucideIcon,
 } from "lucide-react";
-import { brand, copy, pageTitle, personaLabel } from "@/lib/copy";
+import { brand, useCopy, pageTitle, personaLabel, type Deck } from "@/lib/copy";
 import { qk } from "@/lib/query-keys";
 import {
   fetchCallbacks,
@@ -76,11 +76,13 @@ const PAGE_SIZE = 10;
 const FULL_LIMIT = 50;
 const NOTIF_PAGE_SIZE = 10;
 
+/* Holds the deck KEY, not the label: this array is built at import time, and the
+   customer's language is not known until render. */
 const TABS = [
-  { id: "all", label: copy.activity.tabs.all },
-  { id: "conversation", label: copy.activity.tabs.conversations },
-  { id: "request", label: copy.activity.tabs.requests },
-  { id: "callback", label: copy.activity.tabs.callbacks },
+  { id: "all", labelKey: "all" },
+  { id: "conversation", labelKey: "conversations" },
+  { id: "request", labelKey: "requests" },
+  { id: "callback", labelKey: "callbacks" },
 ] as const;
 
 const KIND_ICON: Record<ListItem["kind"], LucideIcon> = {
@@ -129,7 +131,7 @@ type Selection =
   | { kind: "request"; item: RequestItem }
   | { kind: "callback"; item: CallbackItem };
 
-function requestTitle(item: RequestItem): string {
+function requestTitle(item: RequestItem, copy: Deck): string {
   return item.subject ?? copy.labels.requestCategory[item.category] ?? item.category;
 }
 
@@ -140,6 +142,7 @@ function requestTitle(item: RequestItem): string {
   no charting dependency: at this size a div is the correct implementation.
 */
 function TurnDensity({ turns, max }: { turns: number; max: number }) {
+  const copy = useCopy();
   const ratio = max > 0 ? Math.min(turns / max, 1) : 0;
   return (
     <div
@@ -174,6 +177,7 @@ function TurnDensity({ turns, max }: { turns: number; max: number }) {
   and no charting dependency enters the bundle for 24px of height.
 */
 function ConversationCadence({ lines }: { lines: ConversationTurn[] }) {
+  const copy = useCopy();
   const { ticks, timed } = useMemo(() => cadenceTicks(lines), [lines]);
   // One tick is a dot, not a rhythm. Below two turns the strip says nothing the
   // "turns" tile has not already said, so it does not render at all.
@@ -218,7 +222,7 @@ function ConversationCadence({ lines }: { lines: ConversationTurn[] }) {
   );
 }
 
-function requestCaption(item: RequestItem): string {
+function requestCaption(item: RequestItem, copy: Deck): string {
   return copy.labels.requestCategory[item.category] ?? item.category;
 }
 
@@ -226,6 +230,7 @@ function toItems(
   conversations: ConversationSummary[],
   requests: RequestItem[],
   callbacks: CallbackItem[],
+  copy: Deck,
 ): ListItem[] {
   const rows: ListItem[] = [
     ...conversations.map((c) => ({
@@ -242,8 +247,8 @@ function toItems(
     ...requests.map((r) => ({
       kind: "request" as const,
       id: r.reference,
-      title: requestTitle(r),
-      caption: requestCaption(r),
+      title: requestTitle(r, copy),
+      caption: requestCaption(r, copy),
       at: r.created_at,
       request: r,
     })),
@@ -272,6 +277,7 @@ function selectionFor(item: ListItem): Selection {
 }
 
 function ConversationBody({ sessionId }: { sessionId: string }) {
+  const copy = useCopy();
   const session = usePortalSession();
   const query = useQuery({
     queryKey: qk.conversation(session?.customerId ?? "unknown", sessionId),
@@ -381,6 +387,7 @@ function ConversationBody({ sessionId }: { sessionId: string }) {
 }
 
 function RequestBody({ item }: { item: RequestItem }) {
+  const copy = useCopy();
   return (
     <>
       <SectionLabel
@@ -392,11 +399,11 @@ function RequestBody({ item }: { item: RequestItem }) {
       >
         <span className="t-mono">{item.reference}</span>
       </SectionLabel>
-      <h3 className="t-title-2 mt-sp-6 text-ink-1">{requestTitle(item)}</h3>
+      <h3 className="t-title-2 mt-sp-6 text-ink-1">{requestTitle(item, copy)}</h3>
       <Divider className="my-sp-7" />
       <dl className="grid grid-cols-2 gap-sp-4">
         {[
-          [copy.requests.category, requestCaption(item)],
+          [copy.requests.category, requestCaption(item, copy)],
           [
             copy.requests.priority,
             item.priority ? (copy.labels.priority[item.priority] ?? item.priority) : "—",
@@ -437,6 +444,7 @@ function RequestBody({ item }: { item: RequestItem }) {
 }
 
 function CallbackBody({ item }: { item: CallbackItem }) {
+  const copy = useCopy();
   const status = item.status as "pending" | "completed" | "cancelled";
   return (
     <>
@@ -467,6 +475,7 @@ function CallbackBody({ item }: { item: CallbackItem }) {
 }
 
 function ActivityScreen() {
+  const copy = useCopy();
   const navigate = useNavigate();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [query, setQuery] = useState("");
@@ -532,9 +541,10 @@ function ActivityScreen() {
       conversationsQuery.data?.items ?? [],
       requestsQuery.data?.items ?? [],
       callbacksQuery.data?.items ?? [],
+      copy,
     );
     return tab === "all" ? rows : rows.filter((r) => r.kind === tab);
-  }, [tab, conversationsQuery.data, requestsQuery.data, callbacksQuery.data]);
+  }, [tab, conversationsQuery.data, requestsQuery.data, callbacksQuery.data, copy]);
 
   const searched = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
@@ -711,7 +721,11 @@ function ActivityScreen() {
 
       <div className="flex flex-wrap items-center gap-sp-5">
         <AnimatedTabs
-          tabs={TABS.map((t) => ({ id: t.id, label: t.label, count: counts[t.id] }))}
+          tabs={TABS.map((t) => ({
+            id: t.id,
+            label: copy.activity.tabs[t.labelKey],
+            count: counts[t.id],
+          }))}
           value={tab}
           onChange={(next) => {
             setTab(next);

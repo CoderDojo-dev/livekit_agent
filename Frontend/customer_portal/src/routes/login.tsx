@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Button, Card } from "@/components/portal/primitives";
 import { login } from "@/lib/api/auth.server";
 import { errorMessage } from "@/lib/api/errors";
-import { copy, pageTitle } from "@/lib/copy";
+import { useCopy, pageTitle } from "@/lib/copy";
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
@@ -22,6 +22,7 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
+  const copy = useCopy();
   const router = useRouter();
   const search = Route.useSearch();
   const redirect: string | undefined = search.redirect;
@@ -64,7 +65,7 @@ function LoginPage() {
 
         <form onSubmit={onSubmit} className="flex flex-col gap-sp-5">
           <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">Email</span>
+            <span className="t-label text-ink-4">{copy.login.emailLabel}</span>
             <input
               type="email"
               value={email}
@@ -75,7 +76,7 @@ function LoginPage() {
             />
           </label>
           <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">Password</span>
+            <span className="t-label text-ink-4">{copy.login.passwordLabel}</span>
             <input
               type="password"
               value={password}

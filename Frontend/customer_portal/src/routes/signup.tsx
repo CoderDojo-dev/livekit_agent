@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { Button, Card } from "@/components/portal/primitives";
 import { signup } from "@/lib/api/auth.server";
 import { errorMessage } from "@/lib/api/errors";
-import { copy, pageTitle } from "@/lib/copy";
+import { useCopy, pageTitle } from "@/lib/copy";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({
@@ -17,6 +17,7 @@ export const Route = createFileRoute("/signup")({
 });
 
 function SignupPage() {
+  const copy = useCopy();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -66,7 +67,7 @@ function SignupPage() {
 
         <form onSubmit={onSubmit} className="flex flex-col gap-sp-5">
           <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">Email</span>
+            <span className="t-label text-ink-4">{copy.login.emailLabel}</span>
             <input
               type="email"
               value={email}
