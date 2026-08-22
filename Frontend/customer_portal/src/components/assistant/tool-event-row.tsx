@@ -12,7 +12,7 @@ import {
 import { toolKind, type ToolKind } from "@/lib/tool-events";
 import { T_MICRO } from "@/components/portal/data";
 import { cn } from "@/lib/utils";
-import { copy } from "@/lib/copy";
+import { useCopy } from "@/lib/copy";
 
 const ICON: Record<ToolKind, typeof Search> = {
   account: UserRound,
@@ -40,6 +40,7 @@ export function ToolEventRow({
   text: string;
   status: "done" | "error";
 }) {
+  const copy = useCopy();
   const Icon = ICON[toolKind(name)];
   const failed = status === "error";
 

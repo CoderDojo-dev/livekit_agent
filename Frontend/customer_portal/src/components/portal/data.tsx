@@ -1,9 +1,16 @@
 import * as React from "react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, ChevronRight, RotateCw, TriangleAlert, type LucideIcon } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+  TriangleAlert,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Button, Card, EmptyState, IconFrame, SectionLabel } from "@/components/portal/primitives";
-import { copy } from "@/lib/copy";
+import { useCopy } from "@/lib/copy";
 import { usePortalReducedMotion } from "@/hooks/use-portal-motion";
 import { errorMessage } from "@/lib/api/errors";
 import { cn } from "@/lib/utils";
@@ -77,6 +84,7 @@ export function SkeletonRow() {
 }
 
 export function SkeletonList({ rows = 5 }: { rows?: number }) {
+  const copy = useCopy();
   return (
     <div
       className="divide-y divide-stroke-subtle"
@@ -163,6 +171,7 @@ export function Pagination({
   onOffsetChange: (next: number) => void;
   busy?: boolean;
 }) {
+  const copy = useCopy();
   const pageCount = Math.max(1, Math.ceil(total / limit));
   const current = Math.floor(offset / limit) + 1;
   if (pageCount <= 1) return null;
@@ -316,6 +325,7 @@ export function ErrorState({
   error: unknown;
   onRetry?: (() => void) | undefined;
 }) {
+  const copy = useCopy();
   // errorMessage() already covers 401 / 403 / 429 / transport (Cookbook 2).
   return (
     <div className="flex flex-col items-start gap-sp-5 py-sp-7">
@@ -359,6 +369,7 @@ export function Panel({
   subtitle?: string | undefined;
   children: ReactNode;
 }) {
+  const copy = useCopy();
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
@@ -450,6 +461,140 @@ export function Panel({
             <div className="mt-sp-8">{children}</div>
           </motion.aside>
         </>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * Modal — the CENTRED dialog, for something the customer must acknowledge
+ * before the screen goes back to what it was.
+ *
+ * The sibling of <Panel> above, and deliberately a different shape from it.
+ * A Panel is a SIDE SHEET: it is for inspecting one row of a list while the
+ * list stays on screen behind it, so it hangs off the trailing edge and leaves
+ * the page legible. A Modal is for a thing that has just happened and has no
+ * list behind it — a finished call, a confirmation — so it takes the middle of
+ * the screen and puts the page out of focus behind it.
+ *
+ * `backdrop-blur` rather than a heavier scrim: at 60% black alone the summary
+ * floated on a page that was still perfectly readable, and the eye kept going
+ * back to it. Blurring the page is what makes the middle of the screen the only
+ * thing worth looking at.
+ *
+ * Same three obligations as Panel, met the same way: Escape closes, focus goes
+ * to the close control on open and returns to the opener on close, and Tab
+ * cycles inside the dialog rather than escaping into the page behind it.
+ */
+export function Modal({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string | undefined;
+  children: ReactNode;
+  footer?: ReactNode | undefined;
+}) {
+  const copy = useCopy();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const reduce = usePortalReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+
+    const opener = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = root.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0] as HTMLElement;
+      const last = focusable[focusable.length - 1] as HTMLElement;
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+    closeRef.current?.focus();
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+      opener?.focus?.();
+    };
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center px-sp-6">
+          <motion.div
+            className="absolute inset-0 bg-n-0/55 backdrop-blur-md"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={T_BASE}
+            onClick={onClose}
+            aria-hidden="true"
+          />
+
+          <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            className="relative w-full max-w-lg rounded-r-5 border border-stroke-default bg-surface-1 p-sp-8 shadow-elev-4"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+            transition={T_PANEL}
+          >
+            {/* The close control is pinned to the trailing top corner, which is
+                where every dialog in the world puts it, and uses the logical
+                inset so it stays in the corner under dir="rtl". */}
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label={copy.common.close}
+              title={copy.common.close}
+              className="focus-ring absolute end-sp-5 top-sp-5 flex h-8 w-8 items-center justify-center rounded-r-2 border border-transparent text-ink-4 transition-colors duration-200 hover:border-stroke-default hover:bg-surface-3 hover:text-ink-1"
+            >
+              <X size={16} strokeWidth={1.6} />
+            </button>
+
+            <div className="pe-sp-9">
+              <h2 className="t-title-2 text-ink-1">{title}</h2>
+              {subtitle ? <p className="t-caption mt-sp-2 text-ink-4">{subtitle}</p> : null}
+            </div>
+
+            <div className="mt-sp-7">{children}</div>
+
+            {footer ? <div className="mt-sp-8">{footer}</div> : null}
+          </motion.div>
+        </div>
       ) : null}
     </AnimatePresence>
   );
@@ -695,6 +840,7 @@ export function MetricTile({
   share?: { of: number; value: number } | undefined;
   pending?: boolean;
 }) {
+  const copy = useCopy();
   const type = size === "xl" ? "t-metric-xl" : size === "l" ? "t-metric-l" : "t-metric-m";
   const barHeight = size === "xl" ? "h-10" : size === "l" ? "h-8" : "h-6";
   const ratio = share && share.of > 0 ? Math.min(Math.max(share.value / share.of, 0), 1) : null;

@@ -37,16 +37,34 @@ export type OrbUniformTarget = {
 };
 
 export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
+  /*
+   * THE RESTING STATE — the one a customer looks at longest, and the one that
+   * was reading as a still photograph of a lumpy grey rock.
+   *
+   * Four changes, all of them about the same thing: a resting object should
+   * look FINISHED, not unfinished.
+   *   - `noise` halved and `frequency` more than doubled: the displacement was
+   *     a few big soft lumps, which is what made it a potato. Shallower and
+   *     finer is a polished stone.
+   *   - `luminance` up by half. At 0.34 against a near-black page the orb read
+   *     as switched off, which is the wrong thing for "Ready when you are".
+   *   - `rim` up to 0.9, so the fresnel draws a real lit edge and the silhouette
+   *     separates from the page instead of dissolving into it.
+   *   - `radius` up slightly for presence, still leaving room for the CSS
+   *     atmosphere behind the canvas.
+   * The life comes from the constant slow axial spin in the renderer, not from
+   * `speed`, which is now lower so the surface does not boil while it turns.
+   */
   disconnected: {
-    radius: 0.82,
-    luminance: 0.34,
-    noise: 0.045,
-    frequency: 1.6,
-    speed: 0.08,
-    rim: 0.5,
+    radius: 0.88,
+    luminance: 0.54,
+    noise: 0.022,
+    frequency: 3.6,
+    speed: 0.05,
+    rim: 0.9,
     structure: 0, // Plane
-    structureAmount: 0.1,
-    pulse: 0.012,
+    structureAmount: 0.16,
+    pulse: 0.014,
     transition: 640,
   },
   connecting: {

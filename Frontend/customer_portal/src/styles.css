@@ -738,20 +738,35 @@
   background-size:
     64px 64px,
     64px 64px;
-  animation: portal-grid-drift 24s linear infinite;
-  /* Without the mask the grid runs into the topbar and the rail and reads as a
-     rendering artefact. Masked, it reads as a field the orb sits in. */
+  /* One cell every 36s: the field must be the calmest layer in the scene,
+     slower than the pass that crosses it. */
+  animation: portal-grid-drift 36s linear infinite;
+  /*
+     The grid now covers the whole viewport (the backdrop is portalled into the
+     body), so the mask's job changed. It used to be a SPOTLIGHT — 72% x 62%,
+     already half-faded at the midpoint — which was right when the layer was a
+     rectangle inside the content area and had to disguise its own edges.
+     Full-screen, that same spotlight reads as a bright patch behind the orb
+     with the rest of the room unlit.
+
+     It is a VIGNETTE now: full strength across the middle two thirds and only
+     softening where it meets the frame, so the field reads as one continuous
+     room. Kept rather than removed entirely because a grid that runs hard into
+     all four edges reads as a rendering artefact rather than as depth.
+  */
   -webkit-mask-image: radial-gradient(
-    ellipse 72% 62% at 50% 46%,
+    ellipse 118% 108% at 50% 46%,
     #000 0%,
-    rgba(0, 0, 0, 0.5) 46%,
-    transparent 80%
+    #000 52%,
+    rgba(0, 0, 0, 0.62) 78%,
+    transparent 100%
   );
   mask-image: radial-gradient(
-    ellipse 72% 62% at 50% 46%,
+    ellipse 118% 108% at 50% 46%,
     #000 0%,
-    rgba(0, 0, 0, 0.5) 46%,
-    transparent 80%
+    #000 52%,
+    rgba(0, 0, 0, 0.62) 78%,
+    transparent 100%
   );
 }
 
@@ -775,16 +790,34 @@
   animation: portal-aurora 20s var(--ease-in-out) infinite;
 }
 
+/*
+   The pass. 11s -> 19s, and the ramps at both ends widened from 14% to 26% of
+   the cycle.
+
+   Both numbers were doing the same wrong thing. At eleven seconds the line
+   crossed the field fast enough to be a MOVEMENT the eye follows rather than
+   something it notices once and lets go of, and with only a seventh of the
+   cycle spent fading it snapped on near the top edge and snapped off near the
+   bottom instead of arriving and leaving. Nineteen seconds with a quarter of
+   the cycle at each end is a line that materialises, drifts, and dissolves.
+
+   It also now rests at zero for the last stretch, so consecutive passes are
+   separated by real silence rather than running back to back.
+*/
 @keyframes portal-scan {
   0% {
     top: 6%;
     opacity: 0;
   }
-  14% {
+  26% {
     opacity: 1;
   }
-  86% {
+  74% {
     opacity: 1;
+  }
+  92% {
+    top: 94%;
+    opacity: 0;
   }
   100% {
     top: 94%;
@@ -793,7 +826,7 @@
 }
 
 .scene-scan {
-  animation: portal-scan 11s var(--ease-in-out) infinite;
+  animation: portal-scan 19s var(--ease-in-out) infinite;
 }
 
 /* The prompts breathe on their own axis so two chips that faded in together do
@@ -813,8 +846,6 @@
   animation-delay: var(--float-delay, 0ms);
 }
 
-/* The corner brackets that frame the field. Static, but they carry the
-   grid's lit weight so the frame reads as part of the same drawing. */
-.scene-bracket {
-  border-color: var(--grid-line-lit);
-}
+/* `.scene-bracket` was removed with the corner brackets: once the field became
+   the whole viewport there were no corners of a box left to draw, and three of
+   the four would have sat behind the rail and the top bar. */

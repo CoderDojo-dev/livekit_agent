@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { T_BASE } from "@/components/portal/data";
-import { copy } from "@/lib/copy";
+import { useCopy } from "@/lib/copy";
 
 /**
- * Shown while agent.state === "thinking".
+ * Shown while agent.state === "thinking", at the FOOT of the conversation.
  *
  * The wording is intentionally generic ("Checking this for you…") because at
  * this moment the portal genuinely does not know which tool is running: tool
@@ -14,14 +14,18 @@ import { copy } from "@/lib/copy";
  * anywhere in this design system.
  */
 export function WorkingIndicator({ active }: { active: boolean }) {
+  const copy = useCopy();
   return (
     <AnimatePresence>
       {active ? (
         <motion.div
           key="working"
+          // Enters from below and recedes downward: it lives under the last
+          // message now, so drifting UP on the way out would have it leave
+          // across the thing it was sitting beneath.
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={{ opacity: 0, y: 6 }}
           transition={T_BASE}
           className="flex items-center gap-sp-4 rounded-r-4 border border-stroke-subtle bg-surface-2 px-sp-6 py-sp-5"
           role="status"

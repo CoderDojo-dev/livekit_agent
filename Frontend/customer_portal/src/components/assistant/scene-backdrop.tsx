@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarClock,
@@ -11,8 +12,9 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { copy } from "@/lib/copy";
+import { useCopy } from "@/lib/copy";
 import { usePortalReducedMotion } from "@/hooks/use-portal-motion";
+import { useSceneRoot } from "@/components/shell/scene-root";
 import { EASE_OUT, T_PANEL } from "@/components/portal/data";
 
 /**
@@ -66,7 +68,8 @@ const PROMPT_ICONS: Record<string, LucideIcon> = {
   plan: Layers2,
 };
 
-const PROMPTS = copy.assistant.prompts;
+/* Resolved inside the component, not at module scope: the deck depends on the customer's
+   chosen language and module scope runs before any of that is known. */
 
 /**
  * WHERE A PROMPT LANDS.
@@ -133,9 +136,41 @@ function place(slot: number): Placement {
  *  where a chip MAY go, and the slot state decides where it currently is. */
 const SLOT_INDICES = BANDS.map((_, index) => index);
 
-/** One slot changes every this many ms. Four slots, so any given chip holds
- *  for roughly ten seconds — long enough to read twice without trying. */
-const ROTATE_MS = 2600;
+/*
+ * HOW OFTEN A SLOT CHANGES, AND WHY IT IS A RANGE.
+ *
+ * The first version ran ONE interval that advanced one slot at a time, strictly
+ * round-robin. Two things were wrong with that. It was too fast — a chip that
+ * has only just faded in is already being read while its neighbour swaps — and
+ * it was too REGULAR: exactly one transition, every 2.6 seconds, forever, in
+ * the same order. Metronomic motion in the corner of the eye is the kind a
+ * reader starts predicting, and predictable ambient motion is just a tic.
+ *
+ * Each slot now runs its OWN timer and re-rolls its dwell every cycle inside
+ * this range. The four fall out of phase within seconds and stay there, so
+ * sometimes nothing is moving, sometimes one chip is, and sometimes three are
+ * at once — which is what "drifting" looks like and what a rota never does.
+ */
+const DWELL_MIN_MS = 7000;
+const DWELL_MAX_MS = 15000;
+
+/**
+ * The fade, in seconds, applied in BOTH directions.
+ *
+ * 0.42s -> 0.9s -> 1.5s, over two passes, and the second pass was the one that
+ * mattered. These chips are wallpaper: any transition fast enough to register
+ * as an EVENT is taking attention a backdrop must never take during a live
+ * call. At a second and a half the eye reads it as something drifting at the
+ * edge of the room, which is the whole intent.
+ *
+ * `mode="wait"` on each slot means the outgoing chip completes its fade OUT
+ * before the incoming one begins its fade IN, so both halves are always
+ * animated and a chip never simply disappears — but it also means a full swap
+ * costs 2 x FADE_SECONDS, which is why the dwell range above had to grow with
+ * it. Three seconds of transition inside a five-second dwell would leave the
+ * slot animating more often than it is still.
+ */
+const FADE_SECONDS = 1.5;
 
 /** What one slot is showing: which prompt, and where. The two travel together
  *  in ONE state object on purpose — the position has to change on exactly the
@@ -144,7 +179,10 @@ const ROTATE_MS = 2600;
 type Slot = { prompt: number; at: Placement };
 
 export function SceneBackdrop({ inCall }: { inCall: boolean }) {
+  const copy = useCopy();
+  const PROMPTS = copy.assistant.prompts;
   const reduce = usePortalReducedMotion();
+  const sceneRoot = useSceneRoot();
 
   /*
    * Opens with the first four prompts — the four most-asked things, in the
@@ -163,49 +201,85 @@ export function SceneBackdrop({ inCall }: { inCall: boolean }) {
     // exists to switch off. The opening four stay where they are.
     if (reduce) return;
 
+    const timers: number[] = [];
+    // Shared across the four slots so the deck advances rather than each slot
+    // cycling its own short loop and two chips ending up on the same prompt.
     let cursor = BANDS.length;
-    let slot = 0;
-    const timer = window.setInterval(() => {
-      const at = slot;
-      const next = cursor % PROMPTS.length;
-      // New prompt AND new position in one update: they are one visual event.
-      setSlots((previous) => {
-        const draft = [...previous];
-        draft[at] = { prompt: next, at: place(at) };
-        return draft;
-      });
-      cursor += 1;
-      slot = (slot + 1) % BANDS.length;
-    }, ROTATE_MS);
 
-    return () => window.clearInterval(timer);
+    // setTimeout re-armed on each fire, not setInterval: the whole point is
+    // that the next delay is a NEW random draw, which an interval cannot do.
+    const schedule = (slot: number) => {
+      const dwell = DWELL_MIN_MS + Math.random() * (DWELL_MAX_MS - DWELL_MIN_MS);
+      timers[slot] = window.setTimeout(() => {
+        const next = cursor % PROMPTS.length;
+        cursor += 1;
+        // New prompt AND new position in one update: they are one visual event.
+        setSlots((previous) => {
+          const draft = [...previous];
+          draft[slot] = { prompt: next, at: place(slot) };
+          return draft;
+        });
+        schedule(slot);
+      }, dwell);
+    };
+
+    BANDS.forEach((_, index) => schedule(index));
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+    };
   }, [reduce]);
 
-  return (
+  /*
+   * MOUNTED INTO <main>, WHICH IS THE CONTENT AREA.
+   *
+   * Portalled, so it escapes the page padding the route root sits inside — but
+   * portalled into <main> rather than into <body>. Into the body it spanned the
+   * raw VIEWPORT, which is 256px wider than the content area whenever the rail
+   * is open: the aurora and the scan centred on the wrong box, so the whole
+   * field read as shifted toward the rail, and every prompt chip on the leading
+   * side landed underneath it. <main> is the content area by definition, so
+   * `absolute inset-0` against it is correct by construction, re-centres itself
+   * when the rail collapses, and is clipped by <main>'s own overflow.
+   *
+   * IT PAINTS AT z-index -1, and that number is load-bearing.
+   *
+   * At z-0 it would lose. A portal appends LAST in document order, and the
+   * route sits in the same z-0 painting group — <TabPanel> animates `y`, and a
+   * transformed element forms a stacking context painted in exactly that group
+   * — so a tie on z-index is broken by document order and the backdrop would
+   * cover the orb, the copy and the controls. The stage's own `z-10` cannot
+   * help: that z-index is scoped INSIDE the route's stacking context and cannot
+   * lift anything out of one. Verified in the browser, not inferred:
+   *
+   *     z-index  0  ->  [backdrop, stage, shell]   assistant screen blank
+   *     z-index -1  ->  [stage, shell, backdrop]   correct
+   *
+   * A negative z-index paints after the stacking context's background and
+   * before every in-flow box, which is exactly where wallpaper belongs. <main>
+   * carries `isolate` so that context is <main> itself and the layer cannot
+   * escape underneath the page.
+   */
+  const scene = (
     <motion.div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      className="pointer-events-none absolute inset-0 z-[-1] overflow-hidden"
       initial={false}
       // Not zero during a call: the field should still be there behind the
       // transcript, just demoted from scenery to texture.
       animate={{ opacity: inCall ? 0.28 : 1 }}
       transition={reduce ? { duration: 0 } : T_PANEL}
     >
-      {/* 1 — the frame. */}
-      <span className="scene-bracket absolute left-sp-5 top-sp-5 h-6 w-6 border-l border-t" />
-      <span className="scene-bracket absolute right-sp-5 top-sp-5 h-6 w-6 border-r border-t" />
-      <span className="scene-bracket absolute bottom-sp-5 left-sp-5 h-6 w-6 border-b border-l" />
-      <span className="scene-bracket absolute bottom-sp-5 right-sp-5 h-6 w-6 border-b border-r" />
-
-      {/* 2 — the field. */}
+      {/* 1 — the field, now the full viewport. The corner brackets that used to
+             frame it are gone: they drew the edges of a box, and there is no box
+             any more. Three of the four would have ended up behind the rail and
+             the top bar in any case. */}
       <span className="scene-grid absolute inset-0" />
 
-      {/* 3 — the light. Sized in vmin so it stays proportional to the room
-             rather than to the column it happens to be sitting in. */}
-      <span className="scene-aurora absolute left-1/2 top-[44%] h-[62vmin] w-[62vmin] -translate-x-1/2 -translate-y-1/2" />
+      {/* 2 — the light. Sized in vmin so it stays proportional to the room. */}
+      <span className="scene-aurora absolute left-1/2 top-[46%] h-[70vmin] w-[70vmin] -translate-x-1/2 -translate-y-1/2" />
 
-      {/* 4 — the pass. */}
-      <span className="scene-scan absolute inset-x-[12%] h-px bg-[var(--grid-line-lit)]" />
+      {/* 3 — the pass. */}
+      <span className="scene-scan absolute inset-x-[8%] h-px bg-[var(--grid-line-lit)]" />
 
       {/* 5 — the prompts.
              The POSITIONED element is the one AnimatePresence keys on, so the
@@ -240,7 +314,7 @@ export function SceneBackdrop({ inCall }: { inCall: boolean }) {
                 initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, filter: "blur(4px)" }}
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                 exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, filter: "blur(4px)" }}
-                transition={reduce ? { duration: 0 } : { duration: 0.42, ease: EASE_OUT }}
+                transition={reduce ? { duration: 0 } : { duration: FADE_SECONDS, ease: EASE_OUT }}
               >
                 <span className="t-ui inline-flex items-center gap-sp-4 rounded-r-3 border border-stroke-subtle bg-surface-1/50 px-sp-5 py-sp-3 text-ink-4 backdrop-blur-[2px]">
                   <Icon size={13} strokeWidth={1.5} className="shrink-0 text-ink-5" />
@@ -253,4 +327,9 @@ export function SceneBackdrop({ inCall }: { inCall: boolean }) {
       })}
     </motion.div>
   );
+
+  // Null for exactly one render, until <main> has mounted and published itself.
+  // Rendering into the body as a fallback would be worse than rendering
+  // nothing: it would put one frame of a mis-centred field on screen.
+  return sceneRoot ? createPortal(scene, sceneRoot) : null;
 }

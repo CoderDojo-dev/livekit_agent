@@ -19,7 +19,7 @@ import {
 import { T_BASE, T_MICRO } from "@/components/portal/data";
 import { ToolEventRow } from "@/components/assistant/tool-event-row";
 import { WorkingIndicator } from "@/components/assistant/working-indicator";
-import { copy } from "@/lib/copy";
+import { useCopy } from "@/lib/copy";
 import { usePreferences } from "@/lib/preferences";
 
 /*
@@ -54,6 +54,7 @@ export function LiveStream({
   participantName: string;
   onToolEvent?: (event: ToolEvent) => void;
 }) {
+  const copy = useCopy();
   const session = useSessionContext();
   const agent = useAgent();
   // "Show captions by default" governs the spoken transcript only. Tool events
@@ -157,8 +158,6 @@ export function LiveStream({
       </div>
 
       <div className="flex flex-col gap-sp-4">
-        <WorkingIndicator active={agent.state === "thinking"} />
-
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((item, index) => {
             const depth = items.length - 1 - index;
@@ -200,6 +199,20 @@ export function LiveStream({
             );
           })}
         </AnimatePresence>
+
+        {/*
+          "Checking this for you…" belongs at the FOOT of the conversation.
+          It was rendered above the list, which put the newest thing happening
+          at the top of a stack whose newest message is at the bottom — so the
+          eye had to jump back up to find out the assistant was still working,
+          and the indicator sat on top of the oldest, most faded turn.
+
+          The list is sorted oldest-first and the depth shading keeps the last
+          item at full opacity, so the bottom edge is where "now" lives. This is
+          the next thing that will happen, so it goes after the last thing that
+          did.
+        */}
+        <WorkingIndicator active={agent.state === "thinking"} />
 
         {items.length === 0 && session.isConnected ? (
           <motion.div

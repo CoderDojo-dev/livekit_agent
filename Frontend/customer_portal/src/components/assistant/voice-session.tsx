@@ -1,8 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { TokenSource } from "livekit-client";
 import { useSession } from "@livekit/components-react";
 import { AgentSessionProvider } from "@/components/assistant/agent-session-provider";
 import { ParticipantNameProvider } from "@/components/assistant/participant-name";
+import { SpeakerProvider, type SpeakerState } from "@/components/assistant/speaker";
 import { createVoiceGrant, reportVoiceEvent } from "@/lib/api/voice.server";
 
 /**
@@ -13,6 +14,7 @@ import { createVoiceGrant, reportVoiceEvent } from "@/lib/api/voice.server";
  * participant identity are derived from the signed session cookie instead of
  * being generated in the browser.
  */
+
 export function VoiceSessionProvider({
   participantName,
   children,
@@ -20,6 +22,12 @@ export function VoiceSessionProvider({
   participantName: string;
   children: ReactNode;
 }) {
+  const [speakerMuted, setSpeakerMuted] = useState(false);
+  const speaker = useMemo<SpeakerState>(
+    () => ({ muted: speakerMuted, toggle: () => setSpeakerMuted((value) => !value) }),
+    [speakerMuted],
+  );
+
   const tokenSource = useMemo(
     () =>
       TokenSource.custom(async () => {
@@ -40,9 +48,14 @@ export function VoiceSessionProvider({
 
   return (
     <ParticipantNameProvider value={participantName}>
-      <AgentSessionProvider session={session} volume={1} muted={false}>
-        {children}
-      </AgentSessionProvider>
+      {/* The renderer is mounted here, so the mute state is owned here; the
+          control that flips it lives in the call bar (see components/assistant/
+          speaker.ts for why the context is its own module). */}
+      <SpeakerProvider value={speaker}>
+        <AgentSessionProvider session={session} volume={1} muted={speakerMuted}>
+          {children}
+        </AgentSessionProvider>
+      </SpeakerProvider>
     </ParticipantNameProvider>
   );
 }

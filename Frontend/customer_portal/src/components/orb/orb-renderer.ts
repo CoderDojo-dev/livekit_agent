@@ -27,6 +27,23 @@ uniform float u_structureAmount;
 uniform float u_pulse;
 uniform float u_level;
 uniform float u_dpr;
+// 1.0 on the dark theme, 0.0 on the light one. The orb is a LIT OBJECT, so it
+// cannot be theme-agnostic: on a near-black page it is light emerging from the
+// dark, and on a near-white page it has to be a dark body catching light, or it
+// is invisible. See the output block at the foot of main().
+uniform float u_dark;
+// Radians per second the surface turns about its own axis.
+uniform float u_spin;
+
+// ---- rotation about Y ------------------------------------------------------
+// Applied to the SAMPLE POINT, so the displacement field and the structure
+// field turn together and the orb reads as one solid body rotating rather than
+// as a sphere with a pattern sliding over it.
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
 
 // ---- bruit de valeur 3D ----------------------------------------------------
 float hash(vec3 p) {
@@ -100,11 +117,14 @@ float structureField(vec3 p, float mode, float t) {
 
 // ---- SDF de l'orbe ---------------------------------------------------------
 float orbSDF(vec3 p, float t) {
+  // The sphere is rotation-invariant, so spinning the sample point costs one
+  // sin/cos and turns the entire surface.
+  vec3 q = rotY(p, t * u_spin);
   float base = length(p) - u_radius;
-  float pulse = sphericalPulse(p, t) * u_pulse * (1.0 + u_level);
-  float n = (fbm(p * u_freq + vec3(0.0, 0.0, t * u_speed)) - 0.5) * 2.0;
+  float pulse = sphericalPulse(q, t) * u_pulse * (1.0 + u_level);
+  float n = (fbm(q * u_freq + vec3(0.0, 0.0, t * u_speed)) - 0.5) * 2.0;
   float disp = n * u_noise * (0.65 + u_level * 0.9);
-  float s = structureField(normalize(p + 1e-5), u_structure, t) * u_structureAmount * 0.045;
+  float s = structureField(normalize(q + 1e-5), u_structure, t) * u_structureAmount * 0.045;
   return base + pulse + disp - s;
 }
 
@@ -149,29 +169,72 @@ void main() {
     vec3 n = orbNormal(p, t);
     vec3 v = normalize(ro - p);
     vec3 key = normalize(vec3(-0.45, 0.75, 0.55));
+    // A second, much weaker source opposite the key. One light on a sphere
+    // leaves half of it a flat silhouette; a fill is what makes the far side
+    // read as curved rather than as a hole cut in the page.
+    vec3 fill = normalize(vec3(0.62, -0.28, 0.34));
 
     float lambert = max(dot(n, key), 0.0);
-    float wrap = max(dot(n, normalize(vec3(0.6, -0.3, 0.4))), 0.0) * 0.18;
-    float spec = pow(max(dot(reflect(-key, n), v), 0.0), 46.0) * 0.35;
+    float wrap = max(dot(n, fill), 0.0) * 0.18;
+
+    // Two specular lobes: a tight one for the wet highlight and a broad one
+    // for the sheen across the shoulder. A single lobe reads as plastic.
+    float specTight = pow(max(dot(reflect(-key, n), v), 0.0), 78.0) * 0.42;
+    float specBroad = pow(max(dot(reflect(-key, n), v), 0.0), 12.0) * 0.09;
+
     float fres = pow(1.0 - max(dot(n, v), 0.0), 2.6) * u_rim;
 
-    float surf = structureField(n, u_structure, t) * u_structureAmount * 0.28;
-    float grain = (fbm(n * 9.0 + t * 0.2) - 0.5) * 0.06;
+    // Cheap ambient occlusion: how much of the surface is still surface a short
+    // way along the normal. One extra SDF evaluation, and it is what gives the
+    // displacement real depth instead of a painted-on look.
+    float ao = clamp(orbSDF(p + n * 0.055, t) / 0.055, 0.0, 1.0);
+    ao = mix(0.72, 1.0, ao);
 
-    l = u_lum * (0.14 + lambert * 0.72) + wrap + spec + fres * 0.42 + surf + grain;
+    float surf = structureField(rotY(n, t * u_spin), u_structure, t) * u_structureAmount * 0.28;
+    // Fine grain, one octave, at four times the displacement frequency. It is
+    // shading only - it never moves the surface - so it costs one noise lookup
+    // and buys the micro-texture a raymarched sphere otherwise lacks.
+    float grain = (vnoise(rotY(n, t * u_spin) * 26.0 + t * 0.12) - 0.5) * 0.05;
+
+    l = u_lum * (0.14 + lambert * 0.72) * ao + wrap + specTight + specBroad + fres * 0.42
+        + surf + grain;
     l *= smoothstep(0.0, 0.06, 1.0 - length(uv) * 0.34);
   }
 
-  // halo exterieur, achromatique
-  float halo = exp(-max(length(uv) - u_radius, 0.0) * 6.2) * u_lum * 0.16;
-  l += halo * (1.0 - hit * 0.55);
+  /*
+   * ---- OUTPUT ---------------------------------------------------------------
+   *
+   * THE HALO IS GONE FROM THE SHADER, deliberately.
+   *
+   * It used to be exp(-(r - radius) * 6.2) * lum * 0.16, with alpha =
+   * max(cov, halo * 5.0). The orb's radius is ~0.92 in a uv space whose
+   * shortest half-extent is 1.0, so that exponential was still carrying real
+   * alpha at every edge of the canvas — and the colour it carried was vec3(l)
+   * with l near zero, i.e. BLACK. On the dark theme that is an invisible glow.
+   * On the light theme it is a grey RECTANGLE around the orb, which is exactly
+   * the artefact this fixes: a square canvas painted corner to corner.
+   *
+   * The atmosphere is now a CSS radial-gradient behind the canvas (see orb.tsx),
+   * which is circular by construction, cannot leak into a corner, and re-themes
+   * with one token. The shader draws the body and nothing else.
+   */
+  float alpha = clamp(cov, 0.0, 1.0);
+
+  /*
+   * Theme. On dark, l IS the ink: light emerging from a near-black page.
+   * On light, the same object has to be a DARK body catching light, so the
+   * luminance is remapped into a dark band with the shading preserved in the
+   * right direction — the lit shoulder stays lighter than the terminator, which
+   * a plain 1.0 - l inversion would flip and turn into a photographic
+   * negative.
+   */
+  float ink = mix(mix(0.07, 0.66, clamp(l, 0.0, 1.0)), l, u_dark);
 
   // tramage pour casser le banding sur les degrades sombres
   float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
-  l = clamp(l + dither, 0.0, 1.0);
+  ink = clamp(ink + dither, 0.0, 1.0);
 
-  float alpha = clamp(max(cov, halo * 5.0), 0.0, 1.0);
-  fragColor = vec4(vec3(l), alpha);
+  fragColor = vec4(vec3(ink), alpha);
 }
 `;
 
@@ -221,15 +284,29 @@ export type OrbHandle = {
   setLevel: (level: number) => void;
   /** Freezes/unfreezes shader time without tearing down the GL context. */
   setReducedMotion: (reduced: boolean) => void;
+  /** Swaps the lighting model between the two themes, without a context rebuild. */
+  setDark: (dark: boolean) => void;
   destroy: () => void;
 };
+
+/**
+ * A full revolution every ~52 seconds.
+ *
+ * The resting orb had no rotation at all, which is most of why it read as a
+ * still photograph of a lumpy rock. Slow enough that it is never a distraction
+ * during a call, fast enough that a few seconds of looking at it shows the
+ * surface moving.
+ */
+const SPIN_RADIANS_PER_SECOND = 0.12;
 
 export function createOrbRenderer(
   canvas: HTMLCanvasElement,
   initial: OrbState,
   initialReducedMotion: boolean,
+  initialDark: boolean = true,
 ): OrbHandle | null {
   let reducedMotion = initialReducedMotion;
+  let dark = initialDark;
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: false,
@@ -274,6 +351,8 @@ export function createOrbRenderer(
     pulse: gl.getUniformLocation(program, "u_pulse"),
     level: gl.getUniformLocation(program, "u_level"),
     dpr: gl.getUniformLocation(program, "u_dpr"),
+    dark: gl.getUniformLocation(program, "u_dark"),
+    spin: gl.getUniformLocation(program, "u_spin"),
   };
 
   const current = valuesOf(ORB_STATES[initial]);
@@ -286,15 +365,28 @@ export function createOrbRenderer(
   const start = performance.now();
   let last = start;
 
-  // Budget fixe de fragments : jamais plus cher que le pire cas actuel
-  // (orbe 320 px @ DPR 2 = 640x640). Les petits canvas gagnent du DPR natif.
-  const FRAGMENT_BUDGET = 640 * 640;
+  // Budget fixe de fragments. Raised from 640x640 to 800x800: the orb is the
+  // one hero element in the product and the old ceiling meant a 320px orb on a
+  // 1x display was raymarched at 320x320, which is where the soft silhouette
+  // and the mushy specular came from.
+  const FRAGMENT_BUDGET = 800 * 800;
+  /**
+   * Supersampling floor.
+   *
+   * `devicePixelRatio` is the ceiling for TEXT, not for a raymarched signed
+   * distance field: the silhouette and the two specular lobes are sub-pixel
+   * features, and on a 1x screen they alias badly however good the shader is.
+   * Rendering at 1.6x and letting the browser downscale is real anti-aliasing
+   * for 2.5x the fragments, which the budget above still bounds.
+   */
+  const SUPERSAMPLE_FLOOR = 1.6;
   let dpr = 1;
 
   function effectiveDpr(rect: DOMRect) {
     const device = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
     const area = Math.max(rect.width * rect.height, 1);
-    return Math.max(1, Math.min(device, Math.sqrt(FRAGMENT_BUDGET / area), 3));
+    const ceiling = Math.max(device, SUPERSAMPLE_FLOOR);
+    return Math.max(1, Math.min(ceiling, Math.sqrt(FRAGMENT_BUDGET / area), 3));
   }
 
   function resize() {
@@ -335,6 +427,10 @@ export function createOrbRenderer(
     gl!.uniform1f(u.pulse, current.pulse);
     gl!.uniform1f(u.level, level);
     gl!.uniform1f(u.dpr, dpr);
+    gl!.uniform1f(u.dark, dark ? 1 : 0);
+    // Reduced motion freezes shader time, so the spin stops with everything
+    // else rather than needing its own guard.
+    gl!.uniform1f(u.spin, SPIN_RADIANS_PER_SECOND);
 
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
@@ -358,6 +454,9 @@ export function createOrbRenderer(
     },
     setReducedMotion(reduced: boolean) {
       reducedMotion = reduced;
+    },
+    setDark(next: boolean) {
+      dark = next;
     },
     destroy() {
       disposed = true;
