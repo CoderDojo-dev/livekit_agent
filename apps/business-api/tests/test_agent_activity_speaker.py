@@ -10,16 +10,15 @@ from __future__ import annotations
 import datetime
 import uuid
 
+from business_api.repositories import SupervisionRepository
+from conftest import make_staff_account
 from sqlalchemy import delete, event
 from sqlalchemy.orm import Session
 
-from business_api.repositories import SupervisionRepository
-
-from conftest import make_staff_account
 from persistence.models.conversation import (
     AgentUsageEvent,
-    CallSession,
     CallbackSchedule,
+    CallSession,
     EscalationCase,
     SentimentSample,
     Turn,

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Idempotent action ledger (CDC 4.7). Actions + audit persisted to Postgres."
 requires-python = ">=3.12"
 dependencies = [
+  "observability-kit",
   "sqlalchemy>=2.0,<2.1",
   "integration-adapters",
   "service-auth",

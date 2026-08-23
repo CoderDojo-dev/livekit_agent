@@ -5,9 +5,16 @@ from fastapi import Depends, FastAPI
 
 from decision_service.schemas import DecisionFactor, DecisionRequest, DecisionResponse
 from decision_service.scorer import recommend
+from observability_kit import configure_tracer, instrument_app
 from service_auth import require_internal_key
 
 app = FastAPI(title="decision-service", dependencies=[Depends(require_internal_key)])
+
+# Correlation id on every request and log line, Prometheus metrics on /metrics, and OTel
+# tracing when an OTLP endpoint is configured. One call; each layer degrades to a
+# pass-through when its dependency is absent.
+configure_tracer("decision-service")
+instrument_app(app, "decision-service")
 
 
 @app.get("/health")

@@ -285,7 +285,7 @@ async def _probe_one(
                 asyncio.to_thread(_probe, target, timeout_seconds),
                 timeout_seconds + 0.1,
             )
-        except asyncio.TimeoutError:
+        except TimeoutError:
             status, reason = "unavailable", "timeout"
 
     return {

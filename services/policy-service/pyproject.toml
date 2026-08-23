@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Mandatory, audited verdict checkpoint (CDC 4.6). Verdicts persisted to Postgres."
 requires-python = ">=3.12"
 dependencies = [
+  "observability-kit",
   "sqlalchemy>=2.0,<2.1",
   "service-auth",
   "fastapi==0.115.6",

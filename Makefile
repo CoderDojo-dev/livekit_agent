@@ -7,6 +7,7 @@ SERVICES := services/context-service services/knowledge-service services/decisio
 MCP := mcp-servers/ai-knowledge-rag mcp-servers/ticketing-glpi mcp-servers/messaging-gateway
 INFRA := infra/docker-compose/docker-compose.yml
 APPS := infra/docker-compose/docker-compose.apps.yml
+OBS := infra/docker-compose/docker-compose.observability.yml
 export DATABASE_URL ?= postgresql+psycopg://telecom:telecom@localhost:5432/telecom
 PYTHON := "$(shell if [ -x .venv/bin/python ]; then echo $(CURDIR)/.venv/bin/python; elif [ -x .venv/Scripts/python.exe ]; then echo $(CURDIR)/.venv/Scripts/python.exe; elif command -v python3 >/dev/null 2>&1; then echo python3; else echo python; fi)"
 PIP := $(PYTHON) -m pip
@@ -15,7 +16,7 @@ HONCHO := $(shell if [ -x .venv/bin/honcho ]; then echo $(CURDIR)/.venv/bin/honc
 DOCKER := $(shell if command -v docker >/dev/null 2>&1; then echo docker; elif [ -x "/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe" ]; then echo "'/mnt/c/Program Files/Docker/Docker/resources/bin/docker.exe'"; elif [ -x "/mnt/c/Program Files/Docker/Docker/resources/bin/docker" ]; then echo "'/mnt/c/Program Files/Docker/Docker/resources/bin/docker'"; elif [ -x "/usr/bin/docker" ]; then echo docker; else echo docker; fi)
 
 .DEFAULT_GOAL := help
-.PHONY: help install infra infra-livekit create-db migrate seed dev up down rebuild health live-logs test frontends frontends-clean frontend frontend-portal frontend-admin frontend-stop
+.PHONY: help install infra infra-livekit create-db migrate seed dev up down rebuild health live-logs test frontends frontends-clean frontend frontend-portal frontend-admin frontend-stop observability observability-down metrics
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -90,8 +91,26 @@ dev: install infra migrate seed  ## ONE COMMAND: install + infra + migrate + see
 up:  ## Start all containers (infra + apps) — use 'rebuild' after code changes
 	$(DOCKER) compose -f $(INFRA) -f $(APPS) up -d --remove-orphans
 
-down:  ## Stop everything (infra + apps + optional livekit)
-	$(DOCKER) compose -f $(INFRA) -f $(APPS) --profile self-hosted-livekit down --remove-orphans
+observability:  ## Start Prometheus + Grafana alongside the apps (Grafana on http://localhost:3001)
+	$(DOCKER) compose -f $(INFRA) -f $(APPS) -f $(OBS) up -d prometheus grafana
+	@echo "→ Prometheus  http://localhost:9090/targets"
+	@echo "→ Grafana     http://localhost:3001  (admin / $${GRAFANA_ADMIN_PASSWORD:-admin-change-me})"
+
+observability-down:  ## Stop Prometheus + Grafana, keeping the apps running
+	$(DOCKER) compose -f $(INFRA) -f $(APPS) -f $(OBS) stop prometheus grafana
+
+metrics:  ## Show what each service is exposing on /metrics
+	@printf "%-22s %-9s %-10s %s
+" SERVICE PORT INSTRUMENTS SERIES
+	@for entry in context-service:8101 knowledge-service:8102 decision-service:8103 	              policy-service:8104 execution-service:8105 notification-service:8106 	              token-service:8107 business-api:8108 ocs-billing-sim:8109 	              nms-sim:8110 provisioning-sim:8111; do 		name=$${entry%%:*}; port=$${entry##*:}; 		body=$$(curl -s -m 3 "http://127.0.0.1:$$port/metrics" || true); 		if [ -z "$$body" ]; then 			printf "%-22s %-9s %-10s %s
+" "$$name" "$$port" "-" "unreachable"; 		else 			declared=$$(printf '%s' "$$body" | grep -c "^# HELP telecom_" || true); 			series=$$(printf '%s' "$$body" | grep -c "^telecom_" || true); 			printf "%-22s %-9s %-10s %s
+" "$$name" "$$port" "$$declared" "$$series"; 		fi; 	done
+	@echo ""
+	@echo "INSTRUMENTS = metrics declared. SERIES = label combinations observed so far;"
+	@echo "0 means the service has simply not handled a request yet, not that it is broken."
+
+down:  ## Stop everything (infra + apps + observability + optional livekit)
+	$(DOCKER) compose -f $(INFRA) -f $(APPS) -f $(OBS) --profile self-hosted-livekit down --remove-orphans
 
 rebuild: down  ## Stop + rebuild + redeploy all containers (use after code changes)
 	$(DOCKER) compose -f $(INFRA) -f $(APPS) up -d --build --remove-orphans

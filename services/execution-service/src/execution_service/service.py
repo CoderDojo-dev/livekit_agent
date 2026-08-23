@@ -16,6 +16,7 @@ from audit_trail import PgAuditLedger
 from execution_service.executor import dispatch, target_domain
 from execution_service.projections import project_domain_effect
 from execution_service.schemas import ExecuteRequest, ExecuteResponse
+from observability_kit import incr_action
 from persistence.models.execution import ActionLedger
 from persistence.models.policy import PolicyVerdict
 from persistence.util import require_uuid, to_uuid
@@ -96,6 +97,11 @@ class ExecutionService:
             )
 
         self._session.commit()
+        # After the commit, for the same reason policy counts after its own: the series has to
+        # mean "actions that happened". `projection_failed` is a distinct outcome from
+        # `succeeded` - the action reached the legacy system either way, but the local effect did
+        # not, and an operator needs to be able to see that gap without reading the audit ledger.
+        incr_action(req.action_type, "projection_failed" if row.error_message else "succeeded")
         return ExecuteResponse(status="executed", reference=reference, action_type=req.action_type, replay=False)
 
     def _by_key(self, key: str) -> ActionLedger | None:
@@ -103,6 +109,10 @@ class ExecutionService:
 
     @staticmethod
     def _replay(row: ActionLedger) -> ExecuteResponse:
+        # A replay is not a second action, and counting it as one would make the money series
+        # disagree with the ledger. It IS worth its own label: a rising replay rate means callers
+        # are retrying, which is a symptom.
+        incr_action(row.action_type, "replayed")
         return ExecuteResponse(
             status="executed", reference=row.adapter_reference or "", action_type=row.action_type, replay=True
         )

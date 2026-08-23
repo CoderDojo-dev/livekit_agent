@@ -18,6 +18,7 @@ from notification_service.channels import ChannelUnavailable, get_channel
 from notification_service.contacts import ContactUnavailable, resolve_recipient
 from notification_service.schemas import NotifyRequest, NotifyResponse
 from notification_service.templates import render
+from observability_kit import incr_notification
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,10 @@ class NotificationService:
 
     def _record(self, req: NotifyRequest, status: str, reference: str,
                 reason: str = "") -> None:
+        # Counted here rather than at each call site, so every path that produces a notification
+        # - sent, unconfigured channel, provider refusal - lands on the same series. A failure is
+        # as much a fact as a success, and the one an operator needs to see.
+        incr_notification(req.channel, status)
         self._sent.append({
             "customer_id": req.customer_id, "channel": req.channel,
             "template": req.template, "reference": reference,

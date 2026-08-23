@@ -37,6 +37,7 @@ from business_api.jobs.retention import run_retention
 from business_api.repositories import SupervisionRepository
 from business_api.security import require_role
 from business_api.service_health import aggregate_service_health
+from observability_kit import configure_tracer, correlation_headers, instrument_app
 from persistence import get_session, session_scope
 from persistence.util import to_uuid
 
@@ -49,6 +50,12 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+# Correlation id on every request and log line, Prometheus metrics on /metrics, and OTel
+# tracing when an OTLP endpoint is configured. One call; each layer degrades to a
+# pass-through when its dependency is absent.
+configure_tracer("business-api")
+instrument_app(app, "business-api")
 
 DbSession = Annotated[Session, Depends(get_session)]
 ConseillerRole = Annotated[str, Depends(require_role("conseiller"))]
@@ -648,7 +655,7 @@ def _notify_dispute_resolved(dispute: dict) -> None:
         },
     }).encode()
 
-    headers = {"Content-Type": "application/json"}
+    headers = correlation_headers({"Content-Type": "application/json"})
     internal_key = os.getenv("INTERNAL_API_KEY", "")
     if internal_key:
         headers["X-API-Key"] = internal_key
@@ -822,7 +829,9 @@ def admin_update_ticket(
         }
     ).encode()
 
-    headers = {"Content-Type": "application/json"}
+    # correlation_headers() carries this request's id across the hop, so the ticketing service's
+    # own log lines join the ones written here.
+    headers = correlation_headers({"Content-Type": "application/json"})
     internal_key = os.getenv("INTERNAL_API_KEY", "")
     if internal_key:
         headers["X-API-Key"] = internal_key

@@ -1205,7 +1205,8 @@ class SupervisionRepository:
             row.resolved = resolved
             # Closing an outage without an end time leaves "when did it stop?" unanswerable.
             if resolved and row.end_time is None:
-                from datetime import UTC, datetime as _dt
+                from datetime import UTC
+                from datetime import datetime as _dt
 
                 row.end_time = _dt.now(UTC)
 

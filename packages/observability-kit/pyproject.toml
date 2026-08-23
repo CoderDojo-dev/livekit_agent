@@ -1,10 +1,14 @@
 [project]
 name = "observability-kit"
 version = "0.1.0"
-description = "Shared OpenTelemetry tracer/meter setup + metric naming conventions (Blueprint section 16)."
+description = "Correlation ids, Prometheus metrics, and OpenTelemetry tracing for every service."
 requires-python = ">=3.12"
-# OTel libs are optional at runtime: telemetry no-ops cleanly if they are absent or no endpoint is set.
+# prometheus-client is REQUIRED: metrics that only exist when someone stands up a collector are
+# the problem this package was changed to fix. Pure python, no transitive dependencies.
+# The OTel libs stay optional at runtime - telemetry no-ops cleanly if they are absent or no
+# endpoint is set - and add traces on top when a collector IS configured.
 dependencies = [
+  "prometheus-client>=0.20",
   "opentelemetry-sdk>=1.27",
   "opentelemetry-exporter-otlp-proto-grpc>=1.27",
 ]

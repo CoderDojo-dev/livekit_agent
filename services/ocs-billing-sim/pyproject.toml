@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Local OCS + Billing simulator: a REAL ledger service implementing the balance/billing adapter contract for development. Swap its URL for the carrier OCS in production."
 requires-python = ">=3.12"
 dependencies = [
+  "observability-kit",
   "service-auth",
   "persistence",
   "domain-core",

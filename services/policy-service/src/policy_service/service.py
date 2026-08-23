@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from audit_trail import PgAuditLedger
+from observability_kit import incr_policy_verdict
 from persistence.models.execution import ActionLedger
 from persistence.models.policy import PolicyVerdict
 from persistence.util import require_uuid, to_uuid
@@ -118,6 +119,10 @@ class PolicyService:
                 entity_reference=f"policy_verdicts:{verdict.id}",
             )
             self._session.commit()
+            # Counted only after the commit, so the metric reports verdicts that EXIST. Counting
+            # before would inflate the series with decisions a rollback erased, and the whole
+            # value of this series is that the refused/escalate share can be trusted.
+            incr_policy_verdict(requested_action, result.verdict, result.rule_id)
             return str(verdict.id)
         except Exception as exc:
             self._session.rollback()

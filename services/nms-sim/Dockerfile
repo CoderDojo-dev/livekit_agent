@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN useradd -m app
 COPY packages/ ./packages/
-RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth
+RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth ./packages/observability-kit
 COPY services/nms-sim/ ./services/nms-sim/
 RUN pip install ./services/nms-sim
 USER app

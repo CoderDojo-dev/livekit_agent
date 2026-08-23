@@ -5,6 +5,19 @@ Two design rules keep this safe to call from every service and the worker hot pa
   2. **Endpoint-gated**: telemetry is only wired when OTEL_EXPORTER_OTLP_ENDPOINT is set, so dev
      runs unchanged and nothing blocks on an absent collector.
 Recording helpers never raise - metrics must never break a call.
+
+WHAT CHANGED, AND WHY
+---------------------
+Rule 2 had a consequence nobody intended: with no collector there is no tracer provider, so
+`inject_trace_context` wrote no header and every recording helper wrote to nowhere. The platform
+ran with no correlation id and no metrics unless someone stood up OTLP.
+
+Both are now unconditional, without weakening either rule:
+
+  * every helper ALSO records to `observability_kit.metrics` (Prometheus, pull-based, no
+    collector needed). OTel still receives it when an endpoint is set. No call site changed.
+  * `inject_trace_context` ALSO carries `X-Correlation-ID` from `observability_kit.correlation`,
+    which is stdlib-only and always present.
 """
 from __future__ import annotations
 
@@ -12,6 +25,9 @@ import logging
 import os
 from contextlib import contextmanager, suppress
 from typing import Any
+
+from observability_kit import metrics as _prom
+from observability_kit.correlation import correlation_headers
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +91,8 @@ def _build_instruments(service_name: str) -> None:
 
 
 def record_ttfa(seconds: float, language: str | None = None) -> None:
-    """Record a time-to-first-audio observation (no-op until configured)."""
+    """Record a time-to-first-audio observation. Prometheus always; OTel when configured."""
+    _prom.record_ttfa(seconds, language)
     histogram = _instruments.get("ttfa")
     if histogram is not None:
         with suppress(Exception):
@@ -83,7 +100,8 @@ def record_ttfa(seconds: float, language: str | None = None) -> None:
 
 
 def record_ttft(seconds: float, language: str | None = None) -> None:
-    """Record a time-to-first-token observation (no-op until configured)."""
+    """Record a time-to-first-token observation. Prometheus always; OTel when configured."""
+    _prom.record_ttft(seconds, language)
     histogram = _instruments.get("ttft")
     if histogram is not None:
         with suppress(Exception):
@@ -92,6 +110,7 @@ def record_ttft(seconds: float, language: str | None = None) -> None:
 
 def incr_fallback(component: str) -> None:
     """Count a provider fallback activation for ``component`` (stt/llm/tts)."""
+    _prom.incr_fallback(component)
     counter = _instruments.get("fallback")
     if counter is not None:
         with suppress(Exception):
@@ -100,6 +119,7 @@ def incr_fallback(component: str) -> None:
 
 def incr_escalation(trigger: str) -> None:
     """Count an escalation, labelled by trigger."""
+    _prom.incr_escalation(trigger)
     counter = _instruments.get("escalation")
     if counter is not None:
         with suppress(Exception):
@@ -116,8 +136,13 @@ def get_tracer(service_name: str = "telecom.platform") -> object | None:
 
 
 def inject_trace_context(headers: dict[str, str] | None = None) -> dict[str, str]:
-    """Inject W3C tracecontext headers (traceparent/tracestate) into `headers`. Safe no-op when OTel is absent."""
-    carrier = dict(headers or {})
+    """Add correlation + W3C tracecontext headers to ``headers`` for an outbound call.
+
+    The correlation id goes on unconditionally - that is the point of it. `traceparent` is added
+    on top when OTel is available AND a span is recording, which is the only situation in which
+    it would carry a valid trace id.
+    """
+    carrier = correlation_headers(headers)
     if not _OTEL_AVAILABLE:
         return carrier
     with suppress(Exception):

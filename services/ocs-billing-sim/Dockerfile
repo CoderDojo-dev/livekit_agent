@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 RUN useradd -m app
 COPY packages/ ./packages/
-RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth
+RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth ./packages/observability-kit
 COPY services/ocs-billing-sim/ ./services/ocs-billing-sim/
 RUN pip install ./services/ocs-billing-sim
 USER app

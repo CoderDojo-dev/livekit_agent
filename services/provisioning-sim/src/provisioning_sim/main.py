@@ -24,12 +24,19 @@ import os
 from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import BaseModel
 
+from observability_kit import configure_tracer, instrument_app
 from persistence.engine import session_scope
 from provisioning_sim import provisioning
 from service_auth import require_internal_key
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="provisioning-sim", dependencies=[Depends(require_internal_key)])
+
+# Correlation id on every request and log line, Prometheus metrics on /metrics, and OTel
+# tracing when an OTLP endpoint is configured. One call; each layer degrades to a
+# pass-through when its dependency is absent.
+configure_tracer("provisioning-sim")
+instrument_app(app, "provisioning-sim")
 
 
 class SimOp(BaseModel):

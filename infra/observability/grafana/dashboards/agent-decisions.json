@@ -1,0 +1,277 @@
+{
+  "uid": "telecom-agent-decisions",
+  "title": "Agent IA — décisions, actions et voix",
+  "description": "What the safety core decided, what the execution service did about it, and how fast the caller heard something. These are the series that describe THIS platform rather than any HTTP service: policy verdicts, the action ledger, escalations, written confirmations, and voice latency.",
+  "tags": ["telecom", "agent", "policy"],
+  "timezone": "Africa/Tunis",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Noyau de sécurité — verdicts de politique",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "piechart",
+      "title": "Répartition des verdicts",
+      "description": "authorized / refused / escalate over the window. This is the platform's single most load-bearing ratio: a shift in it means a threshold, a catalogue or an upstream changed, and it moves before anything else does.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "sum by (verdict) (increase(telecom_policy_verdicts_total[$__range]))",
+          "legendFormat": "{{verdict}}"
+        }
+      ],
+      "options": {
+        "legend": { "displayMode": "table", "placement": "right", "values": ["value", "percent"] },
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      },
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Verdicts dans le temps",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 1 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (verdict) (rate(telecom_policy_verdicts_total[$__rate_interval]))",
+          "legendFormat": "{{verdict}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": { "fillOpacity": 15, "lineWidth": 1, "showPoints": "never", "stacking": { "mode": "normal" } }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] } }
+    },
+    {
+      "id": 4,
+      "type": "bargauge",
+      "title": "Règles qui refusent le plus",
+      "description": "The rule id that produced each refusal. A rule at the top of this list is either doing its job or mis-tuned, and the two are told apart by whether the callers hitting it should have been refused.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "topk(8, sum by (rule) (increase(telecom_policy_verdicts_total{verdict=\"refused\"}[$__range])))",
+          "legendFormat": "{{rule}}"
+        }
+      ],
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 5,
+      "type": "bargauge",
+      "title": "Règles qui escaladent le plus",
+      "description": "An escalation is a human being asked to do something. This list is the work the platform is handing to people, ranked.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "topk(8, sum by (rule) (increase(telecom_policy_verdicts_total{verdict=\"escalate\"}[$__range])))",
+          "legendFormat": "{{rule}}"
+        }
+      ],
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "Exécution — ce qui a réellement eu lieu",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Actions par type et issue",
+      "description": "succeeded / replayed / projection_failed. `replayed` is an idempotent retry, NOT a second action - counting it as one would make this table disagree with the action ledger. `projection_failed` means the legacy system took it but the local effect did not land: the gap worth watching.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 19 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "expr": "sum by (action, status) (increase(telecom_actions_total[$__range]))"
+        }
+      ],
+      "transformations": [
+        { "id": "organize", "options": { "excludeByName": { "Time": true }, "renameByName": { "Value": "count" } } }
+      ],
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Escalades par déclencheur",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 19 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (trigger) (rate(telecom_escalations_total[$__rate_interval]))",
+          "legendFormat": "{{trigger}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": { "fillOpacity": 12, "lineWidth": 1, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] } }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Confirmations écrites et fournisseurs",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 28 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Notifications non délivrées, par canal",
+      "description": "Share of notifications that ended `failed`. The notification service never fakes a send: an unconfigured channel or a provider refusal writes a billing.notifications row with the reason, and lands here.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 29 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (channel) (rate(telecom_notifications_total{status=\"failed\"}[$__rate_interval])) / clamp_min(sum by (channel) (rate(telecom_notifications_total[$__rate_interval])), 0.0001)",
+          "legendFormat": "{{channel}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "max": 1,
+          "min": 0,
+          "custom": { "fillOpacity": 10, "lineWidth": 2, "showPoints": "never" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.05 },
+              { "color": "red", "value": 0.2 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["max"] } }
+    },
+    {
+      "id": 11,
+      "type": "bargauge",
+      "title": "Bascules de fournisseur (STT / LLM / TTS / WebRTC)",
+      "description": "Every activation is the primary provider having failed. A component that never appears here has not been exercised; one that climbs is a vendor problem before it is a quality problem.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 29 },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "sum by (component) (increase(telecom_provider_fallbacks_total[$__range]))",
+          "legendFormat": "{{component}}"
+        }
+      ],
+      "options": { "displayMode": "gradient", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "fieldConfig": { "defaults": { "decimals": 0 }, "overrides": [] }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Voix — ce que l'appelant attend (CDC §10, performance)",
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 38 },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Time-to-first-audio par langue (p50 / p95)",
+      "description": "Silence the caller actually hears. This is the CDC's 'temps de réponse raisonnable pour interaction vocale', measured rather than asserted. Split by language because the STT and TTS presets differ per language and so does the latency.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 39 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.50, sum by (language, le) (rate(telecom_voice_ttfa_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p50 {{language}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (language, le) (rate(telecom_voice_ttfa_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95 {{language}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "fillOpacity": 0, "lineWidth": 2, "showPoints": "never" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 },
+              { "color": "red", "value": 2 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] } }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Time-to-first-token du LLM (p95)",
+      "description": "The share of the silence that is the model rather than the pipeline. Read together with TTFA: when the two move as one, the model is the bottleneck; when TTFA moves alone, it is STT, TTS or the network.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 39 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (language, le) (rate(telecom_voice_ttft_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "p95 {{language}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "fillOpacity": 0, "lineWidth": 2, "showPoints": "never" }
+        },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["mean", "max"] } }
+    }
+  ]
+}

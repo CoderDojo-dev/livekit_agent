@@ -13,7 +13,6 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-
 from sentiment.sentiment_scorer import ESCALATION_THRESHOLD, LexicalSentimentScorer
 
 

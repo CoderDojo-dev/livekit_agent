@@ -28,7 +28,7 @@ from context_service.schemas import (
     VerifyIdentityRequest,
     VerifyIdentityResponse,
 )
-from observability_kit import configure_tracer, trace_requests
+from observability_kit import configure_tracer, instrument_app
 from persistence import get_session
 from service_auth import require_internal_key
 
@@ -36,8 +36,12 @@ app = FastAPI(
     title="context-service",
     dependencies=[Depends(require_internal_key)],
 )
+
+# Correlation id on every request and log line, Prometheus metrics on /metrics, and OTel
+# tracing when an OTLP endpoint is configured. One call; each layer degrades to a
+# pass-through when its dependency is absent.
 configure_tracer("context-service")
-trace_requests(app, "context-service")
+instrument_app(app, "context-service")
 _cache = get_cache()
 DbSession = Annotated[Session, Depends(get_session)]
 

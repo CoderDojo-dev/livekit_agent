@@ -377,9 +377,8 @@ def _first_subscription(session, customer: Customer) -> Subscription | None:
     )
 
 
-def seed() -> None:  # noqa: C901 - a seed is a list of inserts; splitting it hides the shape
-    counts = {k: 0 for k in
-              ("tickets", "sessions", "turns", "callbacks", "notifications", "payments", "recharges")}
+def seed() -> None:
+    counts = dict.fromkeys(("tickets", "sessions", "turns", "callbacks", "notifications", "payments", "recharges"), 0)
 
     with session_scope() as session:
         customers = _customers(session)

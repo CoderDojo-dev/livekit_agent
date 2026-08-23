@@ -1,5 +1,4 @@
 import pytest
-
 from config.language_policy import normalise, resolve_session_language
 
 SUPPORTED = ["fr", "ar", "en"]

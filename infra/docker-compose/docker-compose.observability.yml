@@ -1,0 +1,69 @@
+# Observability tier: Prometheus scrapes the services, Grafana draws them.
+#
+#   docker compose -f infra/docker-compose/docker-compose.yml \
+#                  -f infra/docker-compose/docker-compose.apps.yml \
+#                  -f infra/docker-compose/docker-compose.observability.yml up -d
+#
+# Or `make observability`.
+#
+# WHY HERE AND NOT IN deploy/otel/
+# --------------------------------
+# `deploy/otel/` is a separate compose project, so its Prometheus lands on its own network and
+# cannot resolve `context-service`. These services join the SAME project as the apps, which is
+# what lets the scrape config address every service by its compose name.
+#
+# Both stacks can run together: this Prometheus also scrapes the OTel collector when one is up,
+# with honor_labels so the same series line up whichever path they arrived by.
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      # 15 days is enough to see a weekly cycle and a regression against it, and small enough
+      # that the volume stays bounded without anyone having to think about it.
+      - "--storage.tsdb.retention.time=15d"
+      - "--web.enable-lifecycle"
+    # Bound to the loopback like every other service here: the exposition carries no PII, but it
+    # describes traffic shape and there is no reason for it to leave the host.
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    depends_on:
+      prometheus: { condition: service_healthy }
+    environment:
+      # Local-only credentials with a loud default. GRAFANA_ADMIN_PASSWORD in .env overrides it;
+      # the port is on the loopback either way.
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-admin-change-me}"
+      # No sign-up, no anonymous access, no phoning home.
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  prometheus-data:
+  grafana-data:

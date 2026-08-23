@@ -19,23 +19,23 @@ TARGETS = [
     ("packages/integration-adapters", ["../domain-core/src", "../service-auth/src"], "tests"),
     ("packages/persistence", [], "tests"),
     ("packages/observability-kit", [], "tests"),
-    ("services/context-service", ["../../packages/cache/src", "../../packages/persistence/src", "../../packages/service-auth/src"], "tests"),
-    ("services/knowledge-service", ["../../packages/service-auth/src"], "tests"),
-    ("services/policy-service", ["../../packages/audit-trail/src", "../../packages/persistence/src", "../../packages/domain-core/src", "../../packages/service-auth/src"], "tests"),
-    ("services/execution-service", ["../../packages/integration-adapters/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/service-auth/src"], "tests"),
-    ("services/notification-service", ["../../packages/persistence/src", "../../packages/pii-shield/src", "../../packages/service-auth/src"], "tests"),
+    ("services/context-service", ["../../packages/cache/src", "../../packages/persistence/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
+    ("services/knowledge-service", ["../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
+    ("services/policy-service", ["../../packages/audit-trail/src", "../../packages/persistence/src", "../../packages/domain-core/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
+    ("services/execution-service", ["../../packages/integration-adapters/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
+    ("services/notification-service", ["../../packages/persistence/src", "../../packages/pii-shield/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
     ("mcp-servers/ticketing-glpi", ["../../packages/persistence/src"], "tests"),
-    ("apps/business-api", ["../../packages/object-storage/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src"], "tests"),
+    ("apps/business-api", ["../../packages/object-storage/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/observability-kit/src"], "tests"),
     # P1-3: the agent-worker suite existed but was run by nothing — not by `make test`, not by CI.
     # notification-service/src: test_confirmations asserts that every confirmation builder
     # supplies exactly the placeholders its template declares. That contract spans the two, and
     # a literal "{reference}" reaching a customer's SMS is silent at runtime (render swallows
     # the KeyError), so it has to be caught by a test that can see both sides.
     ("apps/agent-worker", ["../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/observability-kit/src", "../../packages/object-storage/src", "../../packages/service-auth/src", "../../services/notification-service/src"], "tests"),
-    ("apps/token-service", [], "tests"),
+    ("apps/token-service", ["../../packages/observability-kit/src"], "tests"),
     # P1-3: present in CI's loop but missing here — the two inventories had drifted apart.
     # decision-service needs no extra PYTHONPATH: its test imports scorer only (stdlib), empty __init__.
-    ("services/decision-service", [], "tests"),
+    ("services/decision-service", ["../../packages/observability-kit/src"], "tests"),
 ]
 
 

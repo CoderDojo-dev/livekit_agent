@@ -14,7 +14,6 @@ from __future__ import annotations
 import inspect
 
 import pytest
-
 from business_api import policy_view
 from business_api.repositories import SupervisionRepository
 

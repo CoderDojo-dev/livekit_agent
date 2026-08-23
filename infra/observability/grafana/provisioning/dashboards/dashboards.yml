@@ -1,0 +1,18 @@
+# Dashboards are files in this repository, not state inside a Grafana volume.
+#
+# `allowUiUpdates: false` is deliberate: a dashboard edited in the browser and never exported is
+# a dashboard that disappears with the container. Editing the JSON here keeps them reviewable in
+# the same pull request as the code whose behaviour they describe.
+apiVersion: 1
+
+providers:
+  - name: telecom
+    orgId: 1
+    folder: Telecom AI Platform
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -7,7 +7,7 @@ RUN useradd -m app
 # The ledger writes the real domain tables, so the shared packages must be installed - without
 # them `persistence` and `service_auth` are missing and the service fails to import at startup.
 COPY packages/ ./packages/
-RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth
+RUN pip install ./packages/domain-core ./packages/persistence ./packages/service-auth ./packages/observability-kit
 COPY services/provisioning-sim/ ./services/provisioning-sim/
 RUN pip install ./services/provisioning-sim
 USER app

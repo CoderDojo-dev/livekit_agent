@@ -1,0 +1,68 @@
+# Prometheus scrape configuration for the telecom platform.
+#
+# WHY THE SERVICES ARE SCRAPED DIRECTLY
+# -------------------------------------
+# `deploy/otel/prometheus.yml` scrapes one target: the OTel collector. That only produces data
+# when the collector is running AND every service has OTEL_EXPORTER_OTLP_ENDPOINT set - which is
+# how the platform ended up with no metrics in a default deployment.
+#
+# These jobs pull `/metrics` from each service instead. Nothing to configure on the service side,
+# nothing to fail silently: a service that is up is observable. The collector job below is kept
+# for tracing and for the OTLP-exported instruments, so turning OTel on adds traces without
+# moving the metrics.
+#
+# PORTS ARE CONTAINER PORTS, NOT PUBLISHED ONES
+# ---------------------------------------------
+# Prometheus runs inside `docker-compose_default` and reaches each service by its compose name,
+# so it uses the port the process listens on. Three of the simulators publish on a different host
+# port than they listen on (ocs-billing-sim 8109->8107, nms-sim 8110->8108, provisioning-sim
+# 8111->8109); using the published port here would scrape nothing.
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    platform: telecom-ai-agent
+
+scrape_configs:
+  # --- the platform itself -------------------------------------------------------------------
+  # One job with all targets rather than one job per service: the `service` label already comes
+  # from the metrics themselves (every instrument is labelled by `instrument_app`), so a job per
+  # service would add a second, redundant dimension that every query would have to ignore.
+  - job_name: "telecom-services"
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "context-service:8101"
+          - "knowledge-service:8102"
+          - "decision-service:8103"
+          - "policy-service:8104"
+          - "execution-service:8105"
+          - "notification-service:8106"
+          - "token-service:8107"
+          - "business-api:8108"
+        labels:
+          tier: platform
+      # The three simulators. Same contract as a carrier system, and worth the same visibility:
+      # when one of them is the thing that is slow, the dashboard should say so by name.
+      - targets:
+          - "ocs-billing-sim:8107"
+          - "nms-sim:8108"
+          - "provisioning-sim:8109"
+        labels:
+          tier: simulator
+
+  # --- Prometheus's own health ---------------------------------------------------------------
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # --- and NOT the OTel collector ------------------------------------------------------------
+  # Deliberately absent. The collector is not started by `make observability`, so a job for it
+  # would be a permanently red target - and a dashboard with a target that is always down teaches
+  # people to ignore red, which costs more than the job is worth.
+  #
+  # Nothing is lost by leaving it out: the instruments the collector would forward
+  # (ttfa, ttft, fallbacks, escalations) are the SAME ones every service already exposes on
+  # /metrics, because the recording helpers write to both. `deploy/otel/prometheus.yml` scrapes
+  # the collector for anyone running that stack for traces.

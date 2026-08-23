@@ -1,0 +1,19 @@
+# Provisioned at startup so the stack comes up ready. Nobody should have to click through a
+# datasource wizard to see whether the platform is healthy.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    # Fixed uid: the dashboard JSON in ../../dashboards references it by uid, not by name,
+    # so a Grafana that generated its own would provision dashboards pointing at nothing.
+    uid: prometheus
+    access: proxy
+    # Compose service name: Grafana and Prometheus share the docker-compose_default network.
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # Matches the scrape_interval in prometheus.yml. Grafana uses it to pick a sane $__rate_interval,
+      # and a mismatch here is the usual cause of a rate() graph that looks jagged or empty.
+      timeInterval: 15s
