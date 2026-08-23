@@ -14,7 +14,14 @@ from tools import outcomes
 from tools.escalation_tools import caller_refused_manager, escalate_to_manager
 from tools.guarded_action import execute_guarded_action
 from tools.guards import ensure_identity_verified
-from tools.technical_tools import check_network_status, diagnose_data_issue
+from tools.technical_tools import (
+    activate_line,
+    check_activation_status,
+    check_network_status,
+    diagnose_data_issue,
+    diagnose_sim_issue,
+    get_recharge_history,
+)
 from tools.ticket_tools import (
     check_customer_tickets,
     create_support_ticket,
@@ -111,7 +118,11 @@ class TechnicalAgent(BaseTelecomAgent):
                 unblock_sim,
                 replace_sim,
                 diagnose_data_issue,
+                diagnose_sim_issue,
                 check_network_status,
+                check_activation_status,
+                activate_line,
+                get_recharge_history,
                 route_to_account_services,
                 route_to_billing,
                 escalate_to_manager,

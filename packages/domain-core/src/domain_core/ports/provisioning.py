@@ -41,3 +41,12 @@ class ProvisioningPort(Protocol):
     async def set_roaming(self, customer_id: str, enable: bool, key: IdempotencyKey) -> str:
         """Enable or disable roaming. Returns a reference."""
         ...
+
+    async def activate_line(self, customer_id: str, key: IdempotencyKey) -> str:
+        """Put a PENDING_ACTIVATION line into service. Returns a reference.
+
+        Distinct from unblock and reactivate for the same reason those are distinct from each
+        other: it starts from a different state. A line that has never carried traffic is not a
+        line that was stopped, and a system of record must reject the wrong transition.
+        """
+        ...

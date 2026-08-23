@@ -59,6 +59,7 @@ const en = {
   "nav.customers": "Customers",
   "nav.escalations": "Escalations",
   "nav.tickets": "Tickets",
+  "nav.disputes": "Claims",
   "nav.knowledge": "Knowledge Base",
   "nav.policies": "Policies",
   "nav.reference": "Reference",
@@ -78,6 +79,7 @@ const en = {
   "page.customers.subtitle": "Search CRM customer records and open customer details.",
   "page.escalations.subtitle": "Handoffs from the AI to a manager agent or a human advisor.",
   "page.tickets.subtitle": "Mirrored view of support tickets, read-only.",
+  "page.disputes.subtitle": "Billing claims: the contested amount, the reason and the decision.",
   "page.knowledge.subtitle": "Sources the AI agent reads before it answers.",
   "page.policies.subtitle": "Governance thresholds enforced at runtime.",
   "page.reference.subtitle": "Admin-managed catalogs the agent reads at runtime.",
@@ -172,6 +174,7 @@ const fr: Dictionary = {
   "nav.customers": "Clients",
   "nav.escalations": "Escalades",
   "nav.tickets": "Tickets",
+  "nav.disputes": "Réclamations",
   "nav.knowledge": "Base de connaissances",
   "nav.policies": "Politiques",
   "nav.reference": "Référentiel",
@@ -193,6 +196,7 @@ const fr: Dictionary = {
   "page.escalations.subtitle":
     "Passages de l'IA vers un agent superviseur ou un conseiller humain.",
   "page.tickets.subtitle": "Vue miroir des tickets de support, en lecture seule.",
+  "page.disputes.subtitle": "Réclamations de facturation : montant contesté, motif et décision.",
   "page.knowledge.subtitle": "Les sources que l'agent IA consulte avant de r\u00e9pondre.",
   "page.policies.subtitle": "Seuils de gouvernance appliqu\u00e9s \u00e0 l'ex\u00e9cution.",
   "page.reference.subtitle":
@@ -279,6 +283,7 @@ const ar: Dictionary = {
   "nav.customers": "العملاء",
   "nav.escalations": "التصعيدات",
   "nav.tickets": "التذاكر",
+  "nav.disputes": "المطالبات",
   "nav.knowledge": "قاعدة المعرفة",
   "nav.policies": "السياسات",
   "nav.reference": "المراجع",
@@ -301,6 +306,7 @@ const ar: Dictionary = {
     "\u062a\u062d\u0648\u064a\u0644\u0627\u062a \u0645\u0646 \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a \u0625\u0644\u0649 \u0648\u0643\u064a\u0644 \u0645\u0634\u0631\u0641 \u0623\u0648 \u0645\u0633\u062a\u0634\u0627\u0631 \u0628\u0634\u0631\u064a.",
   "page.tickets.subtitle":
     "\u0639\u0631\u0636 \u0645\u0637\u0627\u0628\u0642 \u0644\u062a\u0630\u0627\u0643\u0631 \u0627\u0644\u062f\u0639\u0645\u060c \u0644\u0644\u0642\u0631\u0627\u0621\u0629 \u0641\u0642\u0637.",
+  "page.disputes.subtitle": "مطالبات الفوترة: المبلغ المتنازع عليه والسبب والقرار.",
   "page.knowledge.subtitle":
     "\u0627\u0644\u0645\u0635\u0627\u062f\u0631 \u0627\u0644\u062a\u064a \u064a\u0642\u0631\u0623\u0647\u0627 \u0627\u0644\u0648\u0643\u064a\u0644 \u0642\u0628\u0644 \u0627\u0644\u0625\u062c\u0627\u0628\u0629.",
   "page.policies.subtitle":

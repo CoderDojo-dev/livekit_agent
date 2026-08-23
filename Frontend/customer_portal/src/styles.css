@@ -94,6 +94,9 @@
   --glow-line: 0 0 12px rgba(255, 255, 255, 0.14);
 
   /* --- 6.7 couches z --- */
+  /* Behind the content of its own stacking context: the assistant's ambience field sits
+     under the transcript without escaping beneath the page. The one layer below base. */
+  --z-backdrop: -1;
   --z-base: 0;
   --z-sticky: 10;
   --z-rail: 20;

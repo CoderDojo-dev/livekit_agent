@@ -50,12 +50,15 @@ _INSTRUCTIONS = (
 class TriageAgent(BaseTelecomAgent):
     """Starting persona for consent, triage, FAQ, and specialist routing."""
 
-    def __init__(self, language: str = "fr") -> None:
+    def __init__(self, language: str = "fr", memory_brief: str = "") -> None:
         selected_language = language if language in _LANG_NAMES else "fr"
         lang_name = _LANG_NAMES[selected_language]
 
+        # Only the entry persona carries the brief. A specialist reached by handoff inherits
+        # the conversation, so whatever mattered has already been said in it; repeating the
+        # block on every persona would spend tokens to tell the model what it just read.
         super().__init__(
-            core_instructions=_INSTRUCTIONS.format(language=lang_name),
+            core_instructions=_INSTRUCTIONS.format(language=lang_name) + memory_brief,
             capabilities={"knowledge_search"},
             tools=[
                 request_clarification,

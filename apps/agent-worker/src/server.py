@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 
+from agents.memory_brief import format_memory_brief
 from agents.triage_agent import TriageAgent
 from clients import aclose_all_clients
 from clients.context_client import get_context_client
@@ -79,11 +80,17 @@ async def _prefetch_user_data(
             default_language=settings.default_language,
             saved_preference=snapshot.preferred_language,
         )
+        # Cross-call memory. Advisory: a failure returns an empty brief and the call opens
+        # exactly as it did before, which is why it is not worth failing a call over.
+        user_data.caller_memory = (
+            await get_context_client().get_caller_memory(snapshot.customer_id) or {}
+        )
         logger.info(
-            "context prefetched: customer_id=%s vip=%s language=%s",
+            "context prefetched: customer_id=%s vip=%s language=%s memory=%s",
             snapshot.customer_id,
             snapshot.is_vip,
             user_data.language,
+            bool(user_data.caller_memory.get("available")),
         )
     else:
         logger.info("no context snapshot for trusted calling line")
@@ -151,6 +158,8 @@ async def entrypoint(ctx: JobContext) -> None:
     session = build_agent_session(settings, language, keyterms)
     session.userdata = user_data
 
+    memory_brief = format_memory_brief(user_data.caller_memory)
+
     frontend_events = FrontendEventPublisher(ctx.room)
     writer = _open_conversation(ctx, user_data)
 
@@ -212,13 +221,13 @@ async def entrypoint(ctx: JobContext) -> None:
     nc = build_noise_cancellation(settings.noise_cancellation)
     monitor_room_resilience(ctx.room, session, user_data)
     if nc is None:
-        await session.start(agent=TriageAgent(language=language), room=ctx.room)
+        await session.start(agent=TriageAgent(language=language, memory_brief=memory_brief), room=ctx.room)
     else:
         try:
             from livekit.agents import room_io
 
             await session.start(
-                agent=TriageAgent(language=language),
+                agent=TriageAgent(language=language, memory_brief=memory_brief),
                 room=ctx.room,
                 room_options=room_io.RoomOptions(
                     audio_input=room_io.AudioInputOptions(noise_cancellation=nc),
@@ -226,7 +235,7 @@ async def entrypoint(ctx: JobContext) -> None:
             )
         except Exception as exc:
             logger.warning("noise-cancellation room options unavailable (%s); plain start", exc)
-            await session.start(agent=TriageAgent(language=language), room=ctx.room)
+            await session.start(agent=TriageAgent(language=language, memory_brief=memory_brief), room=ctx.room)
     logger.info("Triage session started room=%s", room_name)
 
 

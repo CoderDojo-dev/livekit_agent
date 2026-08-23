@@ -6,6 +6,7 @@ the audit ledger; the integrity job only verifies it.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -22,6 +23,7 @@ from audit_trail import PgAuditLedger
 from business_api import advisors as advisor_repo
 from business_api import availability as availability_repo
 from business_api import callbacks as callback_repo
+from business_api import disputes as dispute_repo
 from business_api import me_reads, me_writes, policy_view, portal_auth
 from business_api.infrastructure.auth import rate_limit
 from business_api.infrastructure.auth.principal import (
@@ -37,6 +39,8 @@ from business_api.security import require_role
 from business_api.service_health import aggregate_service_health
 from persistence import get_session, session_scope
 from persistence.util import to_uuid
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="business-api")
 app.add_middleware(
@@ -296,6 +300,12 @@ class PreferredLanguagePayload(BaseModel):
     language: str
 
 
+class MemoryPreferencePayload(BaseModel):
+    """Whether the assistant may remember previous conversations with this customer."""
+
+    enabled: bool
+
+
 @app.put("/api/v1/me/profile/language")
 def me_set_preferred_language(
     payload: PreferredLanguagePayload, session: DbSession, principal: ClientPrincipal
@@ -331,6 +341,64 @@ def me_set_preferred_language(
         )
     session.commit()
     return {"preferred_language": result["preferred_language"], "changed": result["changed"]}
+
+
+@app.get("/api/v1/me/memory")
+def me_memory(session: DbSession, principal: ClientPrincipal) -> dict:
+    """What the assistant currently remembers about your previous conversations.
+
+    Scoped by the token like every other /me route, so there is no identifier in the request for
+    a caller to tamper with.
+    """
+    return me_reads.memory(session, _client_customer_id(principal))
+
+
+@app.put("/api/v1/me/memory")
+def me_set_memory_enabled(
+    payload: MemoryPreferencePayload, session: DbSession, principal: ClientPrincipal
+) -> dict:
+    """Turn cross-call memory on or off for your own account."""
+    try:
+        result = me_writes.set_memory_enabled(
+            session, _client_customer_id(principal), payload.enabled
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="customer not found") from exc
+
+    if result["changed"]:
+        PgAuditLedger(session).append(
+            None, "me_memory_preference_changed",
+            {
+                "actor": _audit_actor(principal),
+                "previous": result["previous"],
+                "enabled": result["memory_enabled"],
+            },
+            entity_reference=f"customers:{_client_customer_id(principal)}",
+        )
+    session.commit()
+    return {"memory_enabled": result["memory_enabled"], "changed": result["changed"]}
+
+
+@app.post("/api/v1/me/memory/reset")
+def me_reset_memory(session: DbSession, principal: ClientPrincipal) -> dict:
+    """Make the assistant start from zero on your next conversation.
+
+    Audited like every other write, and deliberately so: a privacy action leaving no trace that it
+    happened is the one kind of trace nobody benefits from losing. The entry records that the
+    watermark moved, never what was behind it.
+    """
+    try:
+        result = me_writes.clear_memory(session, _client_customer_id(principal))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="customer not found") from exc
+
+    PgAuditLedger(session).append(
+        None, "me_memory_cleared",
+        {"actor": _audit_actor(principal), "cleared_at": result["cleared_at"]},
+        entity_reference=f"customers:{_client_customer_id(principal)}",
+    )
+    session.commit()
+    return {"cleared_at": result["cleared_at"], "memory_available": False}
 
 
 @app.get("/api/v1/customers")
@@ -482,6 +550,115 @@ def close_escalation(
     if not closed:
         raise HTTPException(status_code=404, detail="escalation not found")
     return closed
+
+
+class DisputeUpdatePayload(BaseModel):
+    """Advance a claim through the workflow, or close it with a decision."""
+
+    status: str
+    note: str | None = None
+
+
+@app.get("/api/v1/disputes")
+def list_disputes(
+    session: DbSession,
+    role: SuperviseurRole,
+    status: str = "open",
+    search: str = "",
+    limit: int = 25,
+    offset: int = 0,
+) -> dict:
+    """Billing claims registry (UC-FAC-07). Oldest deadline first, not newest claim first."""
+    try:
+        return dispute_repo.list_disputes(
+            session, status=status, search=search, limit=limit, offset=offset
+        )
+    except dispute_repo.DisputeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.patch("/api/v1/disputes/{reference}")
+def update_dispute(
+    reference: str,
+    payload: DisputeUpdatePayload,
+    role: SuperviseurRole,
+    principal: CurrentPrincipal,
+) -> dict:
+    """Advance or close a billing claim (UC-FAC-06). Audited with the acting principal.
+
+    The database write is the authoritative act - it is OUR record of the decision - so it is
+    committed and audited before the customer is told. The notification is a courtesy on top;
+    if it fails, the decision still stands and billing.notifications records why it did not go
+    out. The reverse order would let a dead SMS provider block an operator from answering a claim.
+    """
+    actor = _audit_actor(principal)
+    actor_name = actor.get("subject") or actor.get("kind") or "operator"
+
+    with session_scope() as session:
+        try:
+            updated = dispute_repo.update_dispute(
+                session, reference, status=payload.status, note=payload.note, actor=actor_name
+            )
+        except dispute_repo.DisputeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="dispute not found")
+
+        PgAuditLedger(session).append(
+            None, "dispute_updated",
+            {
+                "actor": actor,
+                "reference": updated["reference"],
+                "status": updated["status"],
+                "resolution_note": updated["resolution_note"],
+                "invoice_number": updated["invoice_number"],
+            },
+            entity_reference=f"disputes:{updated['reference']}",
+        )
+
+    if not updated["is_open"]:
+        _notify_dispute_resolved(updated)
+    return updated
+
+
+# Outcome wording the customer actually receives. Kept out of the notification-service catalog
+# because it is the DECISION, not the template: `dispute_resolved` renders one sentence in three
+# languages and this fills its one blank.
+_DISPUTE_OUTCOME = {
+    "resolved_accepted": {"fr": "acceptée", "ar": "مقبولة", "en": "upheld"},
+    "resolved_rejected": {"fr": "non retenue", "ar": "غير مقبولة", "en": "not upheld"},
+    "cancelled": {"fr": "retirée", "ar": "مسحوبة", "en": "withdrawn"},
+}
+
+
+def _notify_dispute_resolved(dispute: dict) -> None:
+    """Tell the customer their claim was answered. Best effort: never raises into the request."""
+    endpoint = os.getenv("NOTIFICATION_SERVICE_URL", "http://localhost:8106").rstrip("/")
+    outcome = _DISPUTE_OUTCOME.get(dispute["status"], {})
+    body = json.dumps({
+        "customer_id": dispute["customer_id"],
+        "channel": "sms",
+        "template": "dispute_resolved",
+        # No language: the notification-service resolves the customer's own preferred_language,
+        # which is more current than anything this request knows.
+        "language": "",
+        "params": {
+            "reference": dispute["reference"],
+            "outcome": outcome.get("fr", dispute["status"].replace("_", " ")),
+        },
+    }).encode()
+
+    headers = {"Content-Type": "application/json"}
+    internal_key = os.getenv("INTERNAL_API_KEY", "")
+    if internal_key:
+        headers["X-API-Key"] = internal_key
+
+    request = urllib.request.Request(f"{endpoint}/notify", data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            response.read()
+    except Exception as exc:  # a courtesy message must never fail a decision that already landed
+        logger.warning("dispute %s resolved but notification failed: %s", dispute["reference"], exc)
 
 
 @app.get("/api/v1/policy/verdicts")

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import Depends, FastAPI
 
-from decision_service.schemas import DecisionRequest, DecisionResponse
+from decision_service.schemas import DecisionFactor, DecisionRequest, DecisionResponse
 from decision_service.scorer import recommend
 from service_auth import require_internal_key
 
@@ -20,7 +20,15 @@ async def health() -> dict:
 async def recommend_action(req: DecisionRequest) -> DecisionResponse:
     """Return the best candidate action + confidence for the requested action."""
     decision = recommend(req.action_type, req.context)
-    return DecisionResponse(action=decision.action, confidence=decision.confidence, rationale=decision.rationale)
+    return DecisionResponse(
+        action=decision.action,
+        confidence=decision.confidence,
+        rationale=decision.rationale,
+        factors=[
+            DecisionFactor(code=f.code, effect=f.effect, detail=f.detail)
+            for f in decision.factors
+        ],
+    )
 
 
 def run() -> None:

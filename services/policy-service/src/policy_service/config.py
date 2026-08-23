@@ -20,6 +20,8 @@ class PolicyThresholds(BaseSettings):
         (5.0, 10.0, 20.0, 50.0), alias="POLICY_TOPUP_DENOMINATIONS_TND"
     )
     plan_codes: tuple[str, ...] = Field((), alias="POLICY_PLAN_CODES")
+    dispute_max_open: int = Field(3, alias="POLICY_DISPUTE_MAX_OPEN")
+    dispute_review_threshold: float = Field(200.0, alias="POLICY_DISPUTE_REVIEW_THRESHOLD_TND")
 
     @field_validator("topup_denominations", mode="before")
     @classmethod

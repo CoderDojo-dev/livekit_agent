@@ -13,6 +13,7 @@ other request. FastAPI runs sync endpoints in a threadpool, so concurrent calls 
   POST /sim/replace      {customer_id, sim_type, idempotency_key}      -> {"reference": ...}
   POST /sim/change-plan  {customer_id, plan_code, idempotency_key}     -> {"reference": ...}
   POST /sim/roaming      {customer_id, enable, idempotency_key}        -> {"reference": ...}
+  POST /sim/activate     {customer_id, idempotency_key}                -> {"reference": ...}
   GET  /subscription/{customer_id}                                     -> line state
 """
 from __future__ import annotations
@@ -109,6 +110,11 @@ def plan_change(op: PlanOp) -> dict:
 @app.post("/sim/roaming")
 def roaming(op: RoamingOp) -> dict:
     return _run(provisioning.set_roaming, op.customer_id, op.enable, op.idempotency_key)
+
+
+@app.post("/sim/activate")
+def line_activate(op: SimOp) -> dict:
+    return _run(provisioning.activate_line, op.customer_id, op.idempotency_key)
 
 
 def run() -> None:

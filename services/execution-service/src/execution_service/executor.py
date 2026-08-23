@@ -20,13 +20,22 @@ _REFERENCE_PREFIX = {
     "EXECUTE_PAYMENT": "PAY", "PAYMENT_DEFERRAL": "DEF", "UNBLOCK_SIM": "SIM",
     "REPLACE_SIM": "SIM", "REACTIVATE_SIM": "SIM", "TOP_UP": "TOP",
     "CHANGE_PLAN": "PLN", "ACTIVATE_ROAMING": "ROAM",
+    "OPEN_DISPUTE": "DSP", "ACTIVATE_LINE": "LINE",
 }
 _MONEY_ACTIONS = frozenset({"EXECUTE_PAYMENT", "TOP_UP", "PAYMENT_DEFERRAL"})
 _TARGET_DOMAIN = {
     "EXECUTE_PAYMENT": "billing", "PAYMENT_DEFERRAL": "billing", "TOP_UP": "ocs",
     "UNBLOCK_SIM": "sim", "REPLACE_SIM": "sim", "REACTIVATE_SIM": "sim",
     "CHANGE_PLAN": "provisioning", "ACTIVATE_ROAMING": "provisioning",
+    "ACTIVATE_LINE": "provisioning", "OPEN_DISPUTE": "billing",
 }
+
+# Actions whose system of record is THIS platform, not a legacy system. A dispute is a claim the
+# operator holds against its own billing; there is no carrier endpoint to call and inventing one
+# would be worse than admitting there is none. The durable effect is the projection, so live
+# dispatch returns a deterministic reference derived from the idempotency key - a replay yields
+# the same reference, which is exactly what an adapter would have guaranteed.
+_INTERNAL_ACTIONS = frozenset({"OPEN_DISPUTE"})
 
 SUPPORTED_ACTIONS = frozenset(_REFERENCE_PREFIX)
 
@@ -66,6 +75,9 @@ def _dispatch_live(action_type: str, payload: dict, customer_id: str | None, ide
     from domain_core.value_objects import IdempotencyKey, Money
 
     key = IdempotencyKey(idempotency_key or uuid.uuid4().hex)
+    if action_type in _INTERNAL_ACTIONS:
+        return f"{_REFERENCE_PREFIX[action_type]}-{key.value[:10].upper()}"
+
     amount = Money(Decimal(str(payload.get("amount") or 0)))
     try:
         if action_type == "EXECUTE_PAYMENT":
@@ -93,6 +105,8 @@ def _dispatch_live(action_type: str, payload: dict, customer_id: str | None, ide
             return asyncio.run(get_provisioning_adapter().replace_sim(
                 customer_id or "", str(payload.get("sim_type", "physical")), key,
             ))
+        if action_type == "ACTIVATE_LINE":
+            return asyncio.run(get_provisioning_adapter().activate_line(customer_id or "", key))
     except Exception as exc:
         logger.error("live dispatch failed for %s: %s", action_type, exc)
         raise

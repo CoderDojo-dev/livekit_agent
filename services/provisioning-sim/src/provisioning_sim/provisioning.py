@@ -33,6 +33,7 @@ from persistence.util import to_uuid
 logger = logging.getLogger(__name__)
 
 ACTIVE, SUSPENDED, BLOCKED, TERMINATED = "ACTIVE", "SUSPENDED", "BLOCKED", "TERMINATED"
+PENDING_ACTIVATION = "PENDING_ACTIVATION"
 
 
 class ProvisioningError(RuntimeError):
@@ -225,6 +226,41 @@ def set_roaming(session: Session, customer_id: str, enable: bool, key: str) -> s
 
 
 # ---------------- read model ----------------
+def activate_line(session: Session, customer_id: str, key: str) -> str:
+    """Put a PENDING_ACTIVATION line into service (idempotent).
+
+    Only from PENDING_ACTIVATION. A BLOCKED or SUSPENDED line has its own remedy (unblock /
+    reactivate) and activating it here would bypass whatever stopped it; an ACTIVE line is
+    already in service, and saying so is more useful than a second success message.
+
+    `activation_date` is stamped on the way through: it is what `account_age_days` is computed
+    from, so a line activated without it would read as zero days old forever - and the deferral
+    rule refuses on minimum account age.
+    """
+    if _existing_request(session, key) is not None:
+        return _reference("LINE", key)  # idempotent replay: no second activation
+
+    subscription = _subscription(session, customer_id)
+    if subscription.status == ACTIVE:
+        raise ProvisioningError("the line is already active")
+    if subscription.status != PENDING_ACTIVATION:
+        raise ProvisioningError(
+            f"cannot activate: the line is {subscription.status}, expected {PENDING_ACTIVATION}"
+        )
+
+    session.add(ProvisioningRequest(
+        subscription_id=subscription.id, customer_id=subscription.customer_id,
+        action_type="ACTIVATE_LINE", status="completed", idempotency_key=key,
+        parameters={"msisdn": subscription.msisdn},
+        completed_at=datetime.now(UTC),
+    ))
+    subscription.status = ACTIVE
+    subscription.activation_date = subscription.activation_date or date.today()
+    subscription.updated_at = datetime.now(UTC)
+    logger.info("ACTIVATE_LINE %s -> ACTIVE", subscription.msisdn)
+    return _reference("LINE", key)
+
+
 def get_subscription_state(session: Session, customer_id: str) -> dict:
     """Project the line's provisioning-relevant state (verification and diagnostics)."""
     subscription = _subscription(session, customer_id)
@@ -235,4 +271,9 @@ def get_subscription_state(session: Session, customer_id: str) -> dict:
         "status": subscription.status,
         "plan_code": subscription.plan_code,
         "roaming_enabled": bool(subscription.roaming_enabled),
+        # UC-SUP-05 reads this to answer "where is my activation?" without a second round trip.
+        "activation_date": (
+            subscription.activation_date.isoformat() if subscription.activation_date else None
+        ),
+        "pending_activation": subscription.status == PENDING_ACTIVATION,
     }

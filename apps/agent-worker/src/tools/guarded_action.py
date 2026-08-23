@@ -17,13 +17,22 @@ from config import get_settings
 from livekit.agents import RunContext
 
 from tools import outcomes
+from tools.confirmations import schedule_confirmation
 from tools.guards import identity_is_fresh
 
 logger = logging.getLogger(__name__)
 
 _FRUSTRATION_STREAK = 3  # consecutive negative turns -> frustration (sentiment, Phase 8)
 # Fields sent to policy for judgement only; they are not part of the operation's identity.
-_CONTEXTUAL_FIELDS = frozenset({"unpaid_amount", "deferrals_this_year"})
+#
+# Each of these MOVES between a first attempt and its retry, and every one of them moves BECAUSE
+# the first attempt worked: open_disputes goes 0 -> 1 once a dispute is filed, line_status goes
+# PENDING_ACTIVATION -> ACTIVE once a line is activated. Leaving them in the fingerprint would
+# make the retry look like a brand-new operation and file a second dispute / re-run an
+# activation - the exact double-execution the idempotency key exists to prevent.
+_CONTEXTUAL_FIELDS = frozenset({
+    "unpaid_amount", "deferrals_this_year", "open_disputes", "line_status",
+})
 
 
 def _build_context(run_context: RunContext, action_type: str, payload: dict) -> dict:
@@ -93,4 +102,14 @@ async def execute_guarded_action(run_context: RunContext, action_type: str, payl
     # timestamp, which is exactly what makes a retry safe.
     if isinstance(result, dict) and "executed" in {result.get("outcome"), result.get("status")}:
         user_data.mark_operation_completed(action_type, operation_payload)
+        # UC-FAC-10: the written trace. Scheduled, never awaited - the caller is on the phone and
+        # the action already succeeded, so a slow SMS must not become dead air or a failed action.
+        language = getattr(user_data, "language", "fr") or "fr"
+        schedule_confirmation(
+            action_type,
+            context["customer_id"],
+            str(getattr(language, "value", language)).lower()[:2],
+            payload,
+            result,
+        )
     return result

@@ -26,13 +26,21 @@ Each projection probes first; mock mode has no such rows and behaves exactly as 
 from __future__ import annotations
 
 import logging
+import os
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from persistence.models.billing import Account, Invoice, Payment, PaymentPlan
+from persistence.models.billing import (
+    Account,
+    Dispute,
+    Invoice,
+    Payment,
+    PaymentPlan,
+    PaymentPlanInstallment,
+)
 from persistence.models.crm import Subscription
 from persistence.models.ocs import BalanceAccount, Recharge
 from persistence.models.provisioning import PlanChangeHistory, ProvisioningRequest, SimOrder
@@ -47,6 +55,7 @@ _PROJECTION = {
     "TOP_UP": "recharge", "UNBLOCK_SIM": "sim_case", "REACTIVATE_SIM": "sim_case",
     "REPLACE_SIM": "sim_order",
     "CHANGE_PLAN": "provisioning", "ACTIVATE_ROAMING": "provisioning",
+    "ACTIVATE_LINE": "provisioning", "OPEN_DISPUTE": "dispute",
 }
 _SIM_ACTION = {"UNBLOCK_SIM": "UNBLOCK", "REACTIVATE_SIM": "REACTIVATE"}
 
@@ -55,6 +64,15 @@ _OPEN_INVOICE_STATUSES = ("issued", "overdue", "partial")
 
 _MONEY_Q = Decimal("0.01")      # billing.invoices / billing.payments -> Numeric(12, 2)
 _BALANCE_Q = Decimal("0.0001")  # ocs.balance_accounts.balance_value  -> Numeric(14, 4)
+
+# One installment per monthly billing cycle. 30 days rather than "same day next month" because a
+# plan starting on the 31st has no 31st of June to fall on, and silently sliding to the 30th makes
+# the schedule disagree with itself.
+_INSTALLMENT_INTERVAL_DAYS = 30
+
+# How long the operator gives itself to answer a billing claim. Env-driven so a contractual SLA
+# can change without a deploy; 72h is the working default.
+_DISPUTE_SLA_HOURS = int(os.getenv("DISPUTE_SLA_HOURS", "72"))
 
 
 def projection_kind(action_type: str) -> str | None:
@@ -71,6 +89,34 @@ def installment_amount(total, count) -> float:
     """Even per-installment amount (>=1 installment), rounded to millimes."""
     count = max(1, int(count or 1))
     return round(float(total or 0) / count, 3)
+
+
+def build_installment_schedule(
+    total, count: int, first_due: date, *, interval_days: int = _INSTALLMENT_INTERVAL_DAYS,
+) -> list[tuple[int, date, Decimal]]:
+    """Split ``total`` into ``count`` dated installments as (sequence, due_date, amount).
+
+    `installment_amount` above answers "how much per month" and is what the plan row stores. It
+    cannot answer "when is the next one and how many are left", because an even division is not a
+    schedule - it is one number repeated. This builds the schedule the caller is actually on.
+
+    The remainder from an uneven split lands on the FIRST installment, not the last: the customer
+    must finish the plan owing exactly nothing, and a plan whose final line is a stray 0.01 TND
+    reads like a bug to the person paying it.
+    """
+    count = max(1, int(count or 1))
+    units = int((money(total) * 100).to_integral_value())
+    base, remainder = divmod(units, count)
+
+    schedule: list[tuple[int, date, Decimal]] = []
+    for index in range(count):
+        cents = base + (remainder if index == 0 else 0)
+        schedule.append((
+            index + 1,
+            first_due + timedelta(days=interval_days * index),
+            (Decimal(cents) / 100).quantize(_MONEY_Q),
+        ))
+    return schedule
 
 
 def money(value) -> Decimal:
@@ -126,6 +172,8 @@ def project_domain_effect(session: Session, req, ledger_row) -> None:
         _sim_order(session, req, ledger_row)
     elif kind == "provisioning":
         _provisioning(session, req, ledger_row)
+    elif kind == "dispute":
+        _dispute(session, req, ledger_row)
 
 
 def _dec(value) -> Decimal:
@@ -269,7 +317,7 @@ def _payment_plan(session: Session, req, ledger_row) -> None:
     else:
         logger.warning("deferral projection: non-positive requested_days for %s", req.customer_id)
 
-    session.add(PaymentPlan(
+    plan = PaymentPlan(
         account_id=account.id,
         customer_id=to_uuid(req.customer_id),
         total_amount=total,
@@ -278,7 +326,34 @@ def _payment_plan(session: Session, req, ledger_row) -> None:
         deferral_until=deferral_until,
         status="active",
         policy_verdict_id=to_uuid(req.policy_verdict_id),
-    ))
+    )
+    session.add(plan)
+    session.flush()  # the schedule rows need the plan's id
+    _write_installments(session, plan, deferral_until)
+
+
+def _write_installments(session: Session, plan: PaymentPlan, deferral_until: date | None) -> None:
+    """Materialize the plan's dated schedule.
+
+    Written for EVERY plan, including a single-installment pure deferral: one dated row is what
+    lets "when do I have to pay, and how much is left" be answered from the database instead of
+    re-derived - differently - by each reader.
+
+    The first installment falls on the deferral date when there is one. That is the whole point of
+    the deferral: the caller asked not to pay before then, and a schedule that starts today would
+    contradict the plan the same transaction just granted.
+    """
+    first_due = deferral_until or (date.today() + timedelta(days=_INSTALLMENT_INTERVAL_DAYS))
+    schedule = build_installment_schedule(plan.total_amount, plan.installment_count, first_due)
+    for sequence, due_date, amount in schedule:
+        session.add(PaymentPlanInstallment(
+            payment_plan_id=plan.id,
+            customer_id=plan.customer_id,
+            sequence=sequence,
+            due_date=due_date,
+            amount=amount,
+            status="pending",
+        ))
 
 
 def _main_balance(session: Session, subscription_id, customer_id) -> BalanceAccount | None:
@@ -416,7 +491,67 @@ def _provisioning(session: Session, req, ledger_row) -> None:
             effective_date=date.today(),
         ))
         subscription.plan_code = to_plan
+    elif req.action_type == "ACTIVATE_LINE":
+        # Mirror provisioning-sim.activate_line exactly: status AND the activation date, which is
+        # what account_age_days is derived from. A line activated without it reads as zero days
+        # old forever, and the deferral rule refuses on minimum account age.
+        subscription.status = "ACTIVE"
+        subscription.activation_date = subscription.activation_date or date.today()
     elif req.action_type == "ACTIVATE_ROAMING":
         # Mirror executor.py's live dispatch exactly: the direction comes from the payload,
         # and policy (ROAM_NO_DIRECTION) guarantees it is present on an AUTHORIZED verdict.
         subscription.roaming_enabled = bool(req.payload.get("enable", True))
+
+
+def _dispute(session: Session, req, ledger_row) -> None:
+    """OPEN_DISPUTE: record the claim and take the invoice out of automatic settlement.
+
+    Marking the invoice `disputed` is the point, not a side effect. `_OPEN_INVOICE_STATUSES`
+    drives FIFO settlement, and `disputed` is deliberately absent from it: money arriving on the
+    account must not silently pay down the very invoice the customer is contesting. The status
+    the invoice held before is stored on the dispute so resolution can restore it exactly rather
+    than guess at it.
+    """
+    if _effect_applied(session, Dispute, req.idempotency_key):
+        logger.info("dispute %s already recorded; projection skipped", req.idempotency_key)
+        return
+
+    account = _account_for(session, req.customer_id)
+    invoice = None
+    named = req.payload.get("invoice_number") or req.payload.get("invoice_id")
+    if named:
+        invoice = session.scalar(
+            select(Invoice).where(Invoice.invoice_number == str(named)).with_for_update()
+        )
+        if invoice is None:
+            # Policy required a target, so a missing invoice means the caller named one that does
+            # not exist. Record the claim anyway - losing it would be worse - but do not pretend
+            # it is attached to a document.
+            logger.warning("dispute %s names unknown invoice %s", req.idempotency_key, named)
+
+    prior_status = invoice.status if invoice is not None else None
+    if invoice is not None and invoice.status != "disputed":
+        invoice.status = "disputed"
+
+    amount = money(req.payload.get("disputed_amount"))
+    if amount <= 0 and invoice is not None:
+        # "The whole invoice is wrong" contests what is still owed on it.
+        amount = _dec(invoice.outstanding_amount) or _dec(invoice.total_amount)
+
+    session.add(Dispute(
+        customer_id=to_uuid(req.customer_id),
+        account_id=account.id if account is not None else None,
+        invoice_id=invoice.id if invoice is not None else None,
+        reference=ledger_row.adapter_reference,
+        reason_code=str(req.payload.get("reason_code") or "other").strip().lower(),
+        disputed_amount=amount,
+        currency_code=(invoice.currency_code if invoice is not None else "TND"),
+        description=req.payload.get("description"),
+        status="open",
+        sla_due_at=datetime.now(UTC) + timedelta(hours=_DISPUTE_SLA_HOURS),
+        invoice_prior_status=prior_status,
+        ticket_id=req.payload.get("ticket_id"),
+        opened_via=str(req.payload.get("opened_via") or "agent"),
+        policy_verdict_id=to_uuid(req.policy_verdict_id),
+        idempotency_key=req.idempotency_key,
+    ))

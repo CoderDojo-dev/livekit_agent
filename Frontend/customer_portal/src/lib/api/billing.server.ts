@@ -36,6 +36,57 @@ export type PaymentItem = {
   invoice_number: string | null;
 };
 
+/** billing.disputes — a claim about money, tracked with its own status and deadline. */
+export type DisputeItem = {
+  reference: string;
+  status:
+    | "open"
+    | "under_review"
+    | "awaiting_customer"
+    | "resolved_accepted"
+    | "resolved_rejected"
+    | "cancelled";
+  reason_code:
+    | "amount_incorrect"
+    | "service_not_rendered"
+    | "double_billing"
+    | "unrecognized_charge"
+    | "payment_not_credited"
+    | "other";
+  disputed_amount: number | null;
+  currency_code: string;
+  invoice_number: string | null;
+  sla_due_at: string | null;
+  created_at: string | null;
+  resolution_note: string | null;
+  is_open: boolean;
+};
+
+export type InstallmentItem = {
+  sequence: number;
+  due_date: string | null;
+  amount: number | null;
+  paid_amount: number | null;
+  status: "pending" | "paid" | "partial" | "overdue" | "cancelled";
+};
+
+export type PaymentPlanPayload = {
+  total_amount: number | null;
+  installment_count: number;
+  installment_amount: number | null;
+  status: string;
+  /**
+   * False for a plan granted before the schedule table existed. Rendering that as
+   * "nothing left to pay" would tell someone mid-plan they owe nothing, so the screen
+   * says it cannot see the dates instead.
+   */
+  schedule_available: boolean;
+  remaining_count: number;
+  remaining_amount: number;
+  next_due_date: string | null;
+  installments: InstallmentItem[];
+};
+
 export type BillingPayload = {
   accounts: BillingAccount[];
   total_outstanding: number;
@@ -45,6 +96,10 @@ export type BillingPayload = {
   /** Paged: the account figures above are whole-account and do not follow it. */
   invoices: Paged<InvoiceItem>;
   payments: PaymentItem[];
+  /** Claims about money, newest first. Open and closed alike — status carries the difference. */
+  disputes: DisputeItem[];
+  /** The one active plan, or null. */
+  plan: PaymentPlanPayload | null;
 };
 
 export type BalanceItem = {

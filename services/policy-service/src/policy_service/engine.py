@@ -8,9 +8,15 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from policy_service.rules.account import check_change_plan, check_roaming, check_top_up
+from policy_service.rules.account import (
+    check_activate_line,
+    check_change_plan,
+    check_roaming,
+    check_top_up,
+)
 from policy_service.rules.base import AUTHORIZED, ESCALATE, VerdictResult
 from policy_service.rules.deferral import check_deferral
+from policy_service.rules.dispute import check_dispute
 from policy_service.rules.mandatory_escalation import check_mandatory
 from policy_service.rules.outbound import check_outbound
 from policy_service.rules.payment import check_payment
@@ -26,19 +32,28 @@ SENSITIVE_ACTIONS = frozenset(
         "TOP_UP",
         "CHANGE_PLAN",
         "ACTIVATE_ROAMING",
+        "ACTIVATE_LINE",
     }
 )
 
+# Opening a dispute moves no money and provisions nothing, so it is not in SENSITIVE_ACTIONS
+# and does not carry the identity backstop for its own sake. It is still bound to a customer
+# account, so `check_dispute` requires a target and a reason, and the tool that calls it
+# verifies identity before it will name an invoice.
+NON_SENSITIVE_ACTIONS = frozenset({"OPEN_DISPUTE"})
+
 # Explicit allowlist. Anything not listed here is unknown and must never execute.
-SUPPORTED_ACTIONS = SENSITIVE_ACTIONS
+SUPPORTED_ACTIONS = SENSITIVE_ACTIONS | NON_SENSITIVE_ACTIONS
 
 _ACTION_RULES = (
     check_payment,
     check_deferral,
+    check_dispute,
     check_sim,
     check_top_up,
     check_change_plan,
     check_roaming,
+    check_activate_line,
 )
 
 

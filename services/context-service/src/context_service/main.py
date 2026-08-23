@@ -8,12 +8,22 @@ from cache import get_cache
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy.orm import Session
 
+from context_service import caller_memory, line_diagnostics
 from context_service.auth_service import verify_cin_last4
+from context_service.billing_repository import BillingRepository
 from context_service.repositories import CrmRepository
 from context_service.schemas import (
     Balance,
+    CallerMemory,
     Customer360,
+    DisputeListResponse,
+    DuplicateReport,
+    InvoiceComparisonOut,
     InvoiceListResponse,
+    LineDiagnostics,
+    PaymentListResponse,
+    PaymentPlanListResponse,
+    RechargeListResponse,
     ResolveIdentityResponse,
     VerifyIdentityRequest,
     VerifyIdentityResponse,
@@ -137,6 +147,118 @@ def get_balance(
             detail="no balance on file",
         )
     return balance
+
+
+
+@app.get(
+    "/billing/{customer_id}/invoices/comparison",
+    response_model=InvoiceComparisonOut,
+)
+def get_invoice_comparison(
+    customer_id: str,
+    session: DbSession,
+) -> InvoiceComparisonOut:
+    """Explain how the latest invoice moved against the previous one (UC-FAC-02).
+
+    Returns `available=false` with a reason rather than a 404 when there is nothing to compare:
+    "you only have one invoice so far" is an answer the agent can speak, an error is not.
+    """
+    return BillingRepository(session).invoice_comparison(customer_id)
+
+
+@app.get(
+    "/billing/{customer_id}/duplicates",
+    response_model=DuplicateReport,
+)
+def get_duplicate_report(
+    customer_id: str,
+    session: DbSession,
+) -> DuplicateReport:
+    """Scan recent invoices and payments for suspected double billing (UC-FAC-03)."""
+    return BillingRepository(session).duplicate_report(customer_id)
+
+
+@app.get(
+    "/billing/{customer_id}/payments",
+    response_model=PaymentListResponse,
+)
+def get_payments(
+    customer_id: str,
+    session: DbSession,
+) -> PaymentListResponse:
+    """Payment history, most recent first (UC-FAC-08)."""
+    return PaymentListResponse(payments=BillingRepository(session).payments(customer_id))
+
+
+@app.get(
+    "/billing/{customer_id}/plans",
+    response_model=PaymentPlanListResponse,
+)
+def get_payment_plans(
+    customer_id: str,
+    session: DbSession,
+) -> PaymentPlanListResponse:
+    """Open payment plans with their dated schedule and what is still owed (UC-FAC-05)."""
+    return PaymentPlanListResponse(plans=BillingRepository(session).payment_plans(customer_id))
+
+
+@app.get(
+    "/billing/{customer_id}/disputes",
+    response_model=DisputeListResponse,
+)
+def get_disputes(
+    customer_id: str,
+    session: DbSession,
+) -> DisputeListResponse:
+    """The customer's billing disputes, newest first (UC-FAC-07)."""
+    return DisputeListResponse(disputes=BillingRepository(session).disputes(customer_id))
+
+
+@app.get(
+    "/ocs/{customer_id}/recharges",
+    response_model=RechargeListResponse,
+)
+def get_recharges(
+    customer_id: str,
+    session: DbSession,
+) -> RechargeListResponse:
+    """Top-up history including failed attempts (UC-SUP-06)."""
+    return RechargeListResponse(recharges=BillingRepository(session).recharges(customer_id))
+
+
+@app.get(
+    "/diagnostics/{customer_id}",
+    response_model=LineDiagnostics,
+)
+def get_line_diagnostics(
+    customer_id: str,
+    session: DbSession,
+) -> LineDiagnostics:
+    """Every account-side signal bearing on a connectivity or SIM complaint (UC-SUP-01/04).
+
+    One request rather than six: the caller is on a voice line, and each extra round trip is
+    latency they hear as silence.
+    """
+    report = line_diagnostics.collect(session, customer_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="no line for this customer")
+    return report
+
+
+@app.get(
+    "/memory/{customer_id}",
+    response_model=CallerMemory,
+)
+def get_caller_memory(
+    customer_id: str,
+    session: DbSession,
+) -> CallerMemory:
+    """What the platform already knows about a returning caller.
+
+    Always 200: "this is a first-time caller" and "this customer switched memory off" are both
+    answers the agent needs to behave differently on, and neither is an error.
+    """
+    return caller_memory.collect(session, customer_id)
 
 
 def run() -> None:

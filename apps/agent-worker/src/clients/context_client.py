@@ -89,6 +89,84 @@ class ContextClient:
             logger.warning("balance read failed for %s: %s", customer_id, exc)
             return None
 
+    async def _get_json(self, path: str, label: str, default):
+        """GET ``path`` and return its JSON, degrading to ``default`` rather than crashing a call.
+
+        Every read below is advisory: the caller is on the phone, and a context-service blip must
+        produce "I could not pull that up" rather than a dropped call. 404 is a legitimate empty
+        answer, not an error.
+        """
+        try:
+            resp = await self._client.get(path, headers=inject_trace_context())
+            if resp.status_code == 404:
+                return default
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("%s failed: %s", label, exc)
+            return default
+
+    async def get_invoice_comparison(self, customer_id: str) -> dict:
+        """Latest invoice vs the previous one, with per-charge-type drivers (UC-FAC-02)."""
+        return await self._get_json(
+            f"/billing/{customer_id}/invoices/comparison",
+            f"invoice comparison for {customer_id}",
+            {"available": False, "reason": "context_service_unavailable"},
+        )
+
+    async def get_duplicate_report(self, customer_id: str) -> dict:
+        """Suspected double billing across recent invoices and payments (UC-FAC-03)."""
+        return await self._get_json(
+            f"/billing/{customer_id}/duplicates",
+            f"duplicate scan for {customer_id}",
+            {"signals": [], "invoices_checked": 0, "payments_checked": 0},
+        )
+
+    async def get_payments(self, customer_id: str) -> list[dict]:
+        """Payment history, most recent first (UC-FAC-08); [] on error."""
+        data = await self._get_json(
+            f"/billing/{customer_id}/payments", f"payment history for {customer_id}", {}
+        )
+        return data.get("payments", [])
+
+    async def get_payment_plans(self, customer_id: str) -> list[dict]:
+        """Open payment plans with their dated schedule (UC-FAC-05); [] on error."""
+        data = await self._get_json(
+            f"/billing/{customer_id}/plans", f"payment plans for {customer_id}", {}
+        )
+        return data.get("plans", [])
+
+    async def get_disputes(self, customer_id: str) -> list[dict]:
+        """The caller's billing disputes, newest first (UC-FAC-07); [] on error."""
+        data = await self._get_json(
+            f"/billing/{customer_id}/disputes", f"disputes for {customer_id}", {}
+        )
+        return data.get("disputes", [])
+
+    async def get_recharges(self, customer_id: str) -> list[dict]:
+        """Top-up history including failed attempts (UC-SUP-06); [] on error."""
+        data = await self._get_json(
+            f"/ocs/{customer_id}/recharges", f"recharge history for {customer_id}", {}
+        )
+        return data.get("recharges", [])
+
+    async def get_diagnostics(self, customer_id: str) -> dict | None:
+        """Every account-side signal bearing on a connectivity/SIM complaint (UC-SUP-01/04).
+
+        None means "we could not look", which the ranker must treat differently from "nothing
+        wrong" - telling a caller their account is fine when the read failed is the exact lie the
+        NMS client already refuses to tell about the network.
+        """
+        return await self._get_json(
+            f"/diagnostics/{customer_id}", f"diagnostics for {customer_id}", None
+        )
+
+    async def get_caller_memory(self, customer_id: str) -> dict:
+        """The returning-caller brief; {} when unavailable, which yields no instruction block."""
+        return await self._get_json(
+            f"/memory/{customer_id}", f"caller memory for {customer_id}", {}
+        )
+
     async def aclose(self) -> None:
         await self._client.aclose()
 

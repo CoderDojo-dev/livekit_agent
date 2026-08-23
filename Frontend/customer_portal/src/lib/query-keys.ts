@@ -21,4 +21,8 @@ export const qk = {
     ["me", cid, "notifications", limit, offset] as const,
   callbacks: (cid: string, limit: number, offset: number) =>
     ["me", cid, "callbacks", limit, offset] as const,
+  memory: (cid: string) => ["me", cid, "memory"] as const,
+  plans: (cid: string) => ["me", cid, "plans"] as const,
+  disputes: (cid: string, limit: number, offset: number) =>
+    ["me", cid, "disputes", limit, offset] as const,
 };

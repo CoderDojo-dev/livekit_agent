@@ -10,6 +10,7 @@ import {
   CreditCard,
   FileText,
   Landmark,
+  Scale,
   Ticket,
   Wallet,
   type LucideIcon,
@@ -19,10 +20,13 @@ import { qk } from "@/lib/query-keys";
 import {
   fetchBalance,
   fetchBilling,
+  type DisputeItem,
+  type InstallmentItem,
   type InvoiceItem,
   type PaymentItem,
+  type PaymentPlanPayload,
 } from "@/lib/api/billing.server";
-import { date, dateTime, money } from "@/lib/format";
+import { DEFAULT_CURRENCY, date, dateTime, money } from "@/lib/format";
 import { Card, Divider, IconFrame, SectionLabel, StatusChip } from "@/components/portal/primitives";
 import {
   DataSection,
@@ -54,6 +58,30 @@ export const Route = createFileRoute("/_portal/billing")({
 });
 
 const PAGE_SIZE = 20;
+
+/* Weight, never hue (22.4). A claim still open reads louder than one already answered. */
+const DISPUTE_TONE: Record<
+  DisputeItem["status"],
+  "solid" | "outline" | "dashed" | "dotted" | "muted"
+> = {
+  open: "solid",
+  under_review: "dashed",
+  awaiting_customer: "dotted",
+  resolved_accepted: "outline",
+  resolved_rejected: "outline",
+  cancelled: "muted",
+};
+
+const INSTALLMENT_TONE: Record<
+  InstallmentItem["status"],
+  "solid" | "outline" | "dashed" | "dotted" | "muted"
+> = {
+  pending: "dashed",
+  paid: "outline",
+  partial: "dotted",
+  overdue: "solid",
+  cancelled: "muted",
+};
 
 const INVOICE_TONE: Record<
   InvoiceItem["status"],
@@ -101,6 +129,84 @@ function lastSettled(payments: PaymentItem[]): PaymentItem | undefined {
     .sort((a, b) => new Date(b.paid_at!).getTime() - new Date(a.paid_at!).getTime())[0];
 }
 
+/**
+ * THE PAYMENT PLAN.
+ *
+ * `payment_plans` has stored a count and an average since 0004, which is enough to GRANT a plan
+ * and not enough to SERVICE one: the question a customer on a plan actually asks is "how many
+ * are left and when is the next one", and nothing could answer it until the schedule became
+ * rows (migration 0022).
+ *
+ * `schedule_available` is honoured rather than inferred from an empty list. A plan granted
+ * before that table existed has no rows, and rendering that as "nothing left to pay" would tell
+ * someone mid-plan they owe nothing — the one wrong answer worth engineering against.
+ */
+function PlanCard({ plan }: { plan: PaymentPlanPayload }) {
+  const copy = useCopy();
+  const currency = DEFAULT_CURRENCY;
+
+  return (
+    <Card>
+      <SectionLabel right={<IconFrame icon={CalendarClock} />}>{copy.billing.plan}</SectionLabel>
+
+      <div className="mt-sp-6 flex flex-wrap items-baseline gap-x-sp-6 gap-y-sp-2">
+        <span className="t-display text-ink-1">{money(plan.total_amount, currency)}</span>
+        <span className="t-caption text-ink-4">
+          {copy.billing.planInstallment(
+            plan.installment_count - plan.remaining_count,
+            plan.installment_count,
+          )}
+        </span>
+      </div>
+
+      {!plan.schedule_available ? (
+        <p className="t-caption mt-sp-5 max-w-xl text-ink-4">{copy.billing.planNoSchedule}</p>
+      ) : plan.remaining_count === 0 ? (
+        <p className="t-caption mt-sp-5 text-ink-4">{copy.billing.planComplete}</p>
+      ) : (
+        <>
+          <p className="t-caption mt-sp-5 text-ink-3">
+            {copy.billing.planRemaining(
+              plan.remaining_count,
+              money(plan.remaining_amount, currency),
+            )}
+          </p>
+          {plan.next_due_date ? (
+            <p className="t-caption mt-sp-2 text-ink-4">
+              {copy.billing.planNext(
+                date(plan.next_due_date),
+                money(plan.installment_amount, currency),
+              )}
+            </p>
+          ) : null}
+
+          <Divider className="my-sp-6" />
+
+          <ul className="divide-y divide-stroke-subtle">
+            {plan.installments.map((installment) => (
+              <li
+                key={installment.sequence}
+                className="flex items-center gap-sp-5 py-sp-4 first:pt-0 last:pb-0"
+              >
+                <span className="t-mono w-6 shrink-0 text-ink-5">{installment.sequence}</span>
+                <span className="t-caption min-w-0 flex-1 truncate text-ink-3">
+                  {date(installment.due_date)}
+                </span>
+                <span className="t-mono shrink-0 text-ink-1">
+                  {money(installment.amount, currency)}
+                </span>
+                <StatusChip tone={INSTALLMENT_TONE[installment.status]}>
+                  {copy.labels.installmentStatus[installment.status] ?? installment.status}
+                </StatusChip>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Card>
+  );
+}
+
 function BillingScreen() {
   const copy = useCopy();
   const session = usePortalSession();
@@ -132,6 +238,8 @@ function BillingScreen() {
   const invoices = billing?.invoices?.items ?? [];
   const invoiceTotal = billing?.invoices?.total ?? 0;
   const payments = billing?.payments ?? [];
+  const disputes = billing?.disputes ?? [];
+  const plan = billing?.plan ?? null;
   const settled = lastSettled(payments);
   // Counted over the loaded page only, and labelled as a count of invoices —
   // the endpoint gives a whole-account invoice total but no whole-account paid
@@ -193,6 +301,12 @@ function BillingScreen() {
         </Card>
       </PageSection>
 
+      {plan ? (
+        <PageSection index={1}>
+          <PlanCard plan={plan} />
+        </PageSection>
+      ) : null}
+
       {postpaid && (
         <DataSection<InvoiceItem>
           label={copy.billing.invoices}
@@ -246,6 +360,69 @@ function BillingScreen() {
                 onOffsetChange={(next) => setPage(Math.floor(next / PAGE_SIZE))}
               />
             </>
+          )}
+        </DataSection>
+      )}
+
+      {/*
+        THE CLAIMS.
+
+        A dispute is about money, so it belongs beside the invoice it contests rather than in the
+        technical-request list — a customer looking for "my complaint about the double invoice"
+        would never think to open Requests. Closed claims stay visible: the answer is the point.
+      */}
+      {disputes.length > 0 && (
+        <DataSection<DisputeItem>
+          label={copy.billing.disputes}
+          index={3}
+          icon={Scale}
+          right={<span className="t-caption text-ink-5">{copy.billing.disputesNote}</span>}
+          state={{
+            isPending: billingQuery.isPending,
+            isFetching: billingQuery.isFetching,
+            isPlaceholderData: billingQuery.isPlaceholderData,
+            error: billingQuery.error,
+          }}
+          items={disputes}
+          skeletonRows={2}
+          empty={{
+            title: copy.billing.noDisputes.title,
+            body: copy.billing.noDisputes.body,
+          }}
+          onRetry={() => void billingQuery.refetch()}
+        >
+          {(items) => (
+            <ul className="divide-y divide-stroke-subtle">
+              {items.map((dispute) => (
+                <li key={dispute.reference} className="flex items-center gap-sp-5 py-sp-5">
+                  <IconFrame icon={Scale} />
+                  <div className="min-w-0 flex-1">
+                    <div className="t-mono truncate text-ink-2">{dispute.reference}</div>
+                    <div className="t-caption mt-sp-1 truncate text-ink-4">
+                      {copy.labels.disputeReason[dispute.reason_code] ?? dispute.reason_code}
+                      {dispute.invoice_number
+                        ? ` · ${copy.billing.disputeAbout(dispute.invoice_number)}`
+                        : ""}
+                    </div>
+                    {/* A deadline only means something while the claim is open. */}
+                    {dispute.is_open && dispute.sla_due_at ? (
+                      <div className="t-caption mt-sp-1 text-ink-5">
+                        {copy.billing.disputeDue(date(dispute.sla_due_at))}
+                      </div>
+                    ) : null}
+                    {!dispute.is_open && dispute.resolution_note ? (
+                      <div className="t-caption mt-sp-1 text-ink-4">{dispute.resolution_note}</div>
+                    ) : null}
+                  </div>
+                  <span className="t-mono shrink-0 text-ink-1">
+                    {money(dispute.disputed_amount, dispute.currency_code)}
+                  </span>
+                  <StatusChip tone={DISPUTE_TONE[dispute.status]}>
+                    {copy.labels.disputeStatus[dispute.status] ?? dispute.status}
+                  </StatusChip>
+                </li>
+              ))}
+            </ul>
           )}
         </DataSection>
       )}

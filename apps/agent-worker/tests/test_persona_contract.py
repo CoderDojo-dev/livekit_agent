@@ -35,6 +35,7 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
             "route_to_billing",
             "route_to_technical",
             "escalate_to_manager",
+            "caller_refused_manager",
             "knowledge_search",
         }
         | AUTO_INJECTED
@@ -43,11 +44,18 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
         {
             "get_invoice_summary",
             "get_balance_summary",
+            "explain_invoice_increase",
+            "check_duplicate_billing",
+            "get_payment_history",
+            "get_installment_plan",
+            "check_dispute_status",
             "make_payment",
             "request_payment_deferral",
+            "open_billing_dispute",
             "route_to_account_services",
             "route_to_technical",
             "escalate_to_manager",
+            "caller_refused_manager",
             "knowledge_search",
         }
         | AUTO_INJECTED
@@ -57,12 +65,14 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
             "get_plan_details",
             "change_plan",
             "top_up",
+            "get_recharge_history",
             "toggle_roaming",
             "get_balance_summary",
             "get_invoice_summary",
             "route_to_billing",
             "route_to_technical",
             "escalate_to_manager",
+            "caller_refused_manager",
             "knowledge_search",
         }
         | AUTO_INJECTED
@@ -72,10 +82,15 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
             "unblock_sim",
             "replace_sim",
             "diagnose_data_issue",
+            "diagnose_sim_issue",
             "check_network_status",
+            "check_activation_status",
+            "activate_line",
+            "get_recharge_history",
             "route_to_account_services",
             "route_to_billing",
             "escalate_to_manager",
+            "caller_refused_manager",
             "create_support_ticket",
             "check_customer_tickets",
             "get_ticket_state",

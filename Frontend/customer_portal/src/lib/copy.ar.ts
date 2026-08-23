@@ -36,4 +36,38 @@ export const AR_DECK = {
     previous: "الصفحة السابقة",
     next: "الصفحة التالية",
   },
+  preferences: {
+    nav: {
+      appearance: "المظهر",
+      voice: "الصوت",
+      language: "اللغة",
+      memory: "ذاكرة المساعد",
+    },
+    memory: "ذاكرة المساعد",
+    memoryToggle: {
+      label: "السماح للمساعد بتذكر المحادثات السابقة",
+      description: "حتى لا تضطر إلى شرح الأمر نفسه في كل مرة تتصل فينا.",
+    },
+    memoryRemembers: (count: number) =>
+      count === 1 ? "تم تذكر محادثة سابقة واحدة." : `تم تذكر ${count} محادثات سابقة.`,
+    memoryNothing: "لا شيء محفوظ بعد.",
+    memoryLast: (when: string) => `آخر محادثة ${when}.`,
+    memoryOff: "الذاكرة معطلة. كل محادثة تبدأ من الصفر.",
+    memoryResetTitle: "البدء من جديد",
+    memoryResetDescription: "سيبدأ المساعد محادثتك القادمة دون أي معرفة بالمحادثات السابقة.",
+    memoryResetAction: "مسح ما يتذكره المساعد",
+    memoryResetBusy: "جارٍ المسح…",
+    memoryResetDone: "تم المسح. محادثتك القادمة تبدأ من الصفر.",
+    memoryKeepsTitle: "ما لا يتغير",
+    memoryKeepsRequests: (count: number) =>
+      count === 1
+        ? "يبقى طلبك المفتوح مرئيًا للمساعد."
+        : `تبقى طلباتك المفتوحة (${count}) مرئية للمساعد.`,
+    memoryKeepsClaims: (count: number) =>
+      count === 1
+        ? "تبقى شكواك المفتوحة مرئية للمساعد."
+        : `تبقى شكاواك المفتوحة (${count}) مرئية للمساعد.`,
+    memoryKeepsNote:
+      "كل ما هو مفتوح يخص ملفك، لا ما نتذكره من محادثة. المحادثات المسجلة تُحفظ وفق سياسة الاحتفاظ ولا يحذفها هذا الزر.",
+  },
 } as const;

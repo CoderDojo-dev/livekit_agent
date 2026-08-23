@@ -53,6 +53,41 @@ def check_roaming(ctx, thresholds) -> VerdictResult | None:
     return VerdictResult(AUTHORIZED, "ROAM_OK", "roaming toggle within policy")
 
 
+def check_activate_line(ctx, thresholds) -> VerdictResult | None:
+    """Judge an ACTIVATE_LINE action; None if not a line activation (UC-SUP-05).
+
+    Activation is a transition, not a wish: only a line actually waiting on it can be activated.
+    Refusing with the CURRENT state in the justification is what lets the agent say something
+    true and useful - "your line is already active" is an answer; "that failed" is not.
+    """
+    if ctx.action_type != "ACTIVATE_LINE":
+        return None
+    status = (ctx.line_status or "").strip().upper()
+    if not status:
+        return VerdictResult(
+            ESCALATE, "LINE_STATE_UNKNOWN", "line status is unavailable; a human must check"
+        )
+    if status == "ACTIVE":
+        return VerdictResult(REFUSED, "LINE_ALREADY_ACTIVE", "the line is already active")
+    if status == "TERMINATED":
+        return VerdictResult(
+            REFUSED, "LINE_TERMINATED", "a terminated line cannot be activated; it must be reordered"
+        )
+    if status in {"BLOCKED", "SUSPENDED"}:
+        # A different remedy exists for each of these, and quietly activating would bypass the
+        # reason the line was stopped in the first place.
+        return VerdictResult(
+            REFUSED,
+            "LINE_NOT_PENDING",
+            f"the line is {status.lower()}, which is unblocked or reactivated, not activated",
+        )
+    if status != "PENDING_ACTIVATION":
+        return VerdictResult(
+            ESCALATE, "LINE_STATE_UNEXPECTED", f"unexpected line status '{status}'"
+        )
+    return VerdictResult(AUTHORIZED, "LINE_OK", "line activation within policy")
+
+
 def _matches_denomination(amount: float, allowed: tuple[float, ...]) -> bool:
     """True when ``amount`` equals a catalog denomination within millime tolerance."""
     return any(abs(amount - d) < 0.0005 for d in allowed)

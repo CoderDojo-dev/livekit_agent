@@ -85,6 +85,15 @@ export const NAV: readonly NavItem[] = [
     countKey: "tickets",
   },
   {
+    id: "disputes",
+    label: "Claims",
+    href: "/disputes",
+    icon: Scale,
+    section: "PLATFORM",
+    shortcut: "G B",
+    minimumRole: "superviseur",
+  },
+  {
     id: "knowledge",
     label: "Knowledge Base",
     href: "/knowledge",
@@ -224,6 +233,7 @@ export const PAGE_META: Record<string, { titleKey: TranslationKey; subtitleKey: 
     "/customers": { titleKey: "nav.customers", subtitleKey: "page.customers.subtitle" },
     "/escalations": { titleKey: "nav.escalations", subtitleKey: "page.escalations.subtitle" },
     "/tickets": { titleKey: "nav.tickets", subtitleKey: "page.tickets.subtitle" },
+    "/disputes": { titleKey: "nav.disputes", subtitleKey: "page.disputes.subtitle" },
     "/knowledge": { titleKey: "nav.knowledge", subtitleKey: "page.knowledge.subtitle" },
     "/policies": { titleKey: "nav.policies", subtitleKey: "page.policies.subtitle" },
     "/reference": { titleKey: "nav.reference", subtitleKey: "page.reference.subtitle" },

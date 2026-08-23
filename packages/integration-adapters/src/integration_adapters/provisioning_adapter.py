@@ -30,6 +30,9 @@ class MockProvisioningAdapter(ProvisioningPort):
     async def set_roaming(self, customer_id: str, enable: bool, key: IdempotencyKey) -> str:
         return f"MOCK-ROM-{key.value[:10].upper()}"
 
+    async def activate_line(self, customer_id: str, key: IdempotencyKey) -> str:
+        return f"MOCK-LINE-{key.value[:10].upper()}"
+
 
 class LiveProvisioningAdapter(ProvisioningPort):
     def __init__(self, base_url: str) -> None:
@@ -63,5 +66,11 @@ class LiveProvisioningAdapter(ProvisioningPort):
     async def set_roaming(self, customer_id: str, enable: bool, key: IdempotencyKey) -> str:
         resp = await post_json(self._base_url, "/sim/roaming", {
             "customer_id": customer_id, "enable": bool(enable), "idempotency_key": key.value,
+        })
+        return resp.get("reference", "")
+
+    async def activate_line(self, customer_id: str, key: IdempotencyKey) -> str:
+        resp = await post_json(self._base_url, "/sim/activate", {
+            "customer_id": customer_id, "idempotency_key": key.value,
         })
         return resp.get("reference", "")

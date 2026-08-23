@@ -246,6 +246,22 @@ export const FR_DECK = {
     noPaymentYet: "Aucun pour l'instant",
     settled: "Réglé",
     outstandingOf: (paid: string, total: string) => `${paid} réglés sur ${total}`,
+    plan: "ÉCHÉANCIER",
+    planRemaining: (count: number, amount: string) =>
+      count === 1 ? `1 échéance restante, ${amount}` : `${count} échéances restantes, ${amount}`,
+    planNext: (when: string, amount: string) => `Prochaine ${amount} le ${when}`,
+    planComplete: "Entièrement réglé",
+    planNoSchedule:
+      "Nous ne pouvons pas afficher les dates exactes de cet échéancier. Contactez-nous et un conseiller vous les confirmera.",
+    planInstallment: (n: number, total: number) => `${n} sur ${total}`,
+    disputes: "RÉCLAMATIONS",
+    disputesNote: "Les réclamations que vous avez ouvertes sur un montant ou une facture.",
+    disputeDue: (when: string) => `Réponse attendue le ${when}`,
+    disputeAbout: (invoice: string) => `Concerne ${invoice}`,
+    noDisputes: {
+      title: "Aucune réclamation",
+      body: "Si un montant vous semble incorrect, demandez à l'assistant d'ouvrir une réclamation : elle apparaîtra ici avec sa référence.",
+    },
     payments: "PAIEMENTS",
     paymentsNote: "Les paiements les plus récents enregistrés sur votre compte.",
     noPayments: {
@@ -373,7 +389,12 @@ export const FR_DECK = {
   },
   preferences: {
     navLabel: "Sections des préférences",
-    nav: { appearance: "Apparence", voice: "Voix et audio", language: "Langue" },
+    nav: {
+      appearance: "Apparence",
+      voice: "Voix et audio",
+      language: "Langue",
+      memory: "Mémoire de l'assistant",
+    },
     appearance: "APPARENCE",
     voice: "VOIX ET AUDIO",
     language: "LANGUE",
@@ -383,6 +404,35 @@ export const FR_DECK = {
     densities: ["Confortable", "Compacte"],
     textSize: "Taille du texte",
     textSizes: ["Par défaut", "Grande"],
+    memory: "MÉMOIRE DE L'ASSISTANT",
+    memoryToggle: {
+      label: "Autoriser l'assistant à se souvenir des conversations précédentes",
+      description: "Pour ne pas avoir à réexpliquer la même chose à chaque contact.",
+    },
+    memoryRemembers: (count: number) =>
+      count === 1
+        ? "1 conversation précédente est mémorisée."
+        : `${count} conversations précédentes sont mémorisées.`,
+    memoryNothing: "Rien n'est encore mémorisé.",
+    memoryLast: (when: string) => `Dernière conversation ${when}.`,
+    memoryOff: "La mémoire est désactivée. Chaque conversation repart de zéro.",
+    memoryResetTitle: "Repartir de zéro",
+    memoryResetDescription:
+      "L'assistant commencera votre prochaine conversation sans rien savoir des précédentes.",
+    memoryResetAction: "Effacer ce dont l'assistant se souvient",
+    memoryResetBusy: "Effacement…",
+    memoryResetDone: "Effacé. Votre prochaine conversation repart de zéro.",
+    memoryKeepsTitle: "Ce que cela ne change pas",
+    memoryKeepsRequests: (count: number) =>
+      count === 1
+        ? "Votre demande en cours reste visible par l'assistant."
+        : `Vos ${count} demandes en cours restent visibles par l'assistant.`,
+    memoryKeepsClaims: (count: number) =>
+      count === 1
+        ? "Votre réclamation en cours reste visible par l'assistant."
+        : `Vos ${count} réclamations en cours restent visibles par l'assistant.`,
+    memoryKeepsNote:
+      "Ce qui est encore ouvert fait partie de votre dossier, pas de ce que nous retenons d'une conversation. Les conversations enregistrées sont conservées selon notre politique de rétention et ne sont pas supprimées par ce bouton.",
     agentLanguage: "Langue préférée de l'assistant",
     agentLanguageHint: "La langue dans laquelle s'ouvre une nouvelle conversation.",
     agentLanguageNote:
@@ -544,6 +594,29 @@ export const FR_DECK = {
       overdue: "En retard",
       disputed: "Contestée",
       void: "Annulée",
+    },
+    disputeStatus: {
+      open: "Reçue",
+      under_review: "En cours d'examen",
+      awaiting_customer: "En attente de votre réponse",
+      resolved_accepted: "Acceptée",
+      resolved_rejected: "Rejetée",
+      cancelled: "Retirée",
+    },
+    disputeReason: {
+      amount_incorrect: "Montant incorrect",
+      service_not_rendered: "Service non rendu",
+      double_billing: "Facturé deux fois",
+      unrecognized_charge: "Frais non reconnus",
+      payment_not_credited: "Paiement non crédité",
+      other: "Autre",
+    },
+    installmentStatus: {
+      pending: "À payer",
+      paid: "Payée",
+      partial: "Partiellement payée",
+      overdue: "En retard",
+      cancelled: "Annulée",
     },
     balanceType: { main: "Crédit", data: "Données", voice: "Appels", sms: "SMS" },
     rechargeChannel: {

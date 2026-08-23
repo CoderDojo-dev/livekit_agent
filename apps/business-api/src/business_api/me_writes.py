@@ -1,14 +1,15 @@
 """Client-portal writes. The mirror of me_reads: scoped by the TOKEN, never by the URL.
 
-Only one field is writable from the portal today — the customer's preferred
-language — and it is deliberately narrow. `crm.customers` carries identity and
-commercial data that a customer must not be able to edit from a browser, so
-this module exposes one function per writable field rather than a generic
-patch.
+The writable surface is deliberately narrow: the customer's preferred agent
+language, and the two controls over cross-call memory. `crm.customers` carries
+identity and commercial data a customer must not be able to edit from a
+browser, so this module exposes one function per writable field rather than a
+generic patch.
 """
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -62,3 +63,45 @@ def set_preferred_language(session: Session, customer_id: UUID, language: str) -
     session.flush()
     logger.info("preferred_language %s -> %s for customer %s", previous, code, customer_id)
     return {"preferred_language": code, "previous": previous, "changed": previous != code}
+
+
+def set_memory_enabled(session: Session, customer_id: UUID, enabled: bool) -> dict:
+    """Turn cross-call conversational memory on or off for this customer.
+
+    Off means the agent is handed an empty brief and starts every call from nothing. It does not
+    stop conversations being recorded: transcripts, the audit ledger and the retention schedule
+    are governed by consent and by law, not by a convenience toggle, and pretending otherwise in
+    a UI would be the dishonest kind of privacy control.
+    """
+    customer = session.get(Customer, customer_id)
+    if customer is None:
+        raise LookupError("customer not found")
+
+    previous = bool(customer.memory_enabled)
+    customer.memory_enabled = bool(enabled)
+    session.flush()
+    logger.info("memory_enabled %s -> %s for customer %s", previous, enabled, customer_id)
+    return {"memory_enabled": bool(enabled), "previous": previous, "changed": previous != enabled}
+
+
+def clear_memory(session: Session, customer_id: UUID, now: datetime | None = None) -> dict:
+    """Move the caller's memory watermark to now: the agent starts from zero on the next call.
+
+    A watermark, not a delete. `audit.audit_ledger` is a hash chain and `conversation.turns` feeds
+    a retention job on its own schedule; deleting rows to satisfy a button would break the chain
+    that makes every other guarantee here checkable. Moving the watermark achieves what the
+    customer actually asked for - the agent genuinely knows nothing about previous calls - while
+    the record stays intact and auditable.
+    """
+    customer = session.get(Customer, customer_id)
+    if customer is None:
+        raise LookupError("customer not found")
+
+    previous = customer.memory_cleared_at
+    customer.memory_cleared_at = now or datetime.now(UTC)
+    session.flush()
+    logger.info("memory watermark moved for customer %s", customer_id)
+    return {
+        "cleared_at": customer.memory_cleared_at.isoformat(),
+        "previously_cleared_at": previous.isoformat() if previous else None,
+    }

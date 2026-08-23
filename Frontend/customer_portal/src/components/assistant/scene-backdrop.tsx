@@ -262,7 +262,8 @@ export function SceneBackdrop({ inCall }: { inCall: boolean }) {
   const scene = (
     <motion.div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-[-1] overflow-hidden"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      style={{ zIndex: "var(--z-backdrop)" }}
       initial={false}
       // Not zero during a call: the field should still be there behind the
       // transcript, just demoted from scenery to texture.

@@ -8,7 +8,17 @@ import datetime
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, text
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -144,6 +154,129 @@ class PaymentPlan(UUIDPrimaryKey, Timestamps, Base):
     deferral_until: Mapped[datetime.date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))
     policy_verdict_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # loose ref (spec)
+
+    installments: Mapped[list[PaymentPlanInstallment]] = relationship(
+        back_populates="plan", cascade="all, delete-orphan", order_by="PaymentPlanInstallment.sequence"
+    )
+
+
+class PaymentPlanInstallment(UUIDPrimaryKey, Timestamps, Base):
+    """One dated echeance of a payment plan.
+
+    `payment_plans` alone answers "how many installments and how much each"; it cannot answer
+    "when is the next one and how many are left", which is the question a caller on an installment
+    plan actually asks. Each row is one due date, so the schedule is data rather than arithmetic
+    re-derived at read time (and re-derived differently by every reader).
+
+    `sequence` is 1-based and unique per plan, so a re-run of the generator cannot duplicate a
+    row - the same defence `payments.idempotency_key` gives the payment path.
+    """
+
+    __tablename__ = "payment_plan_installments"
+    __table_args__ = (
+        CheckConstraint("sequence >= 1", name="sequence_positive"),
+        CheckConstraint("amount >= 0", name="amount_non_negative"),
+        CheckConstraint("paid_amount >= 0", name="paid_amount_non_negative"),
+        CheckConstraint(
+            "status IN ('pending','paid','partial','overdue','cancelled')", name="status"
+        ),
+        UniqueConstraint("payment_plan_id", "sequence", name="plan_sequence"),
+        {"schema": "billing"},
+    )
+
+    payment_plan_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("billing.payment_plans.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm.customers.id"), nullable=False, index=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    due_date: Mapped[datetime.date] = mapped_column(Date, nullable=False)
+    amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    paid_amount: Mapped[float] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False, server_default=text("'TND'"))
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'pending'"), index=True
+    )
+    paid_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    plan: Mapped[PaymentPlan] = relationship(back_populates="installments")
+
+
+class Dispute(UUIDPrimaryKey, Timestamps, Base):
+    """A billing dispute (reclamation) as a first-class business object.
+
+    Before this table the only recourse for "I contest this invoice" was a GLPI ticket with
+    category `formal_complaint`: free text, no disputed amount, no reason code, no SLA, and no
+    link back to the invoice. Ticket status then had to stand in for dispute status, which
+    answers "has someone touched the ticket", not "is my money being reviewed".
+
+    A dispute carries what a ticket cannot: the contested amount, a coded reason, an SLA due
+    date, and the invoice it is about. `ticket_id` still links the GLPI ticket when one is
+    raised alongside, so the operational workflow is unchanged - the dispute is the record of
+    the claim, the ticket remains the record of the work.
+
+    `invoice_prior_status` exists so resolving a dispute can restore exactly the status the
+    invoice held before it was marked `disputed`. Recomputing it would be a guess; storing it
+    is a fact.
+    """
+
+    __tablename__ = "disputes"
+    __table_args__ = (
+        CheckConstraint(
+            "reason_code IN ('amount_incorrect','service_not_rendered','double_billing',"
+            "'unrecognized_charge','payment_not_credited','other')",
+            name="reason_code",
+        ),
+        CheckConstraint(
+            "status IN ('open','under_review','awaiting_customer','resolved_accepted',"
+            "'resolved_rejected','cancelled')",
+            name="status",
+        ),
+        CheckConstraint("opened_via IN ('agent','advisor','portal')", name="opened_via"),
+        CheckConstraint("disputed_amount >= 0", name="disputed_amount_non_negative"),
+        CheckConstraint(
+            "resolved_at IS NULL OR status IN "
+            "('resolved_accepted','resolved_rejected','cancelled')",
+            name="resolved_at_only_when_closed",
+        ),
+        {"schema": "billing"},
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("crm.customers.id"), nullable=False, index=True
+    )
+    account_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing.accounts.id"), index=True
+    )
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing.invoices.id"), index=True
+    )
+    reference: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    reason_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    disputed_amount: Mapped[float] = mapped_column(
+        Numeric(12, 2), nullable=False, server_default=text("0")
+    )
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False, server_default=text("'TND'"))
+    # Caller's own wording, PII-masked by the writer before it lands (same rule as turns.content).
+    description: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'open'"), index=True
+    )
+    sla_due_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    resolution_note: Mapped[str | None] = mapped_column(String(1000))
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[str | None] = mapped_column(String(120))
+    invoice_prior_status: Mapped[str | None] = mapped_column(String(20))
+    ticket_id: Mapped[str | None] = mapped_column(String(60), index=True)
+    opened_via: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'agent'"))
+    policy_verdict_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # loose ref (spec)
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), unique=True)
 
 
 class Notification(UUIDPrimaryKey, Base):

@@ -12,6 +12,7 @@ from providers.tts import build_persona_tts
 from tools.account_tools import change_plan, get_plan_details, toggle_roaming, top_up
 from tools.billing_tools import get_balance_summary, get_invoice_summary
 from tools.escalation_tools import caller_refused_manager, escalate_to_manager
+from tools.technical_tools import get_recharge_history
 
 from agents.base_agent import BaseTelecomAgent
 
@@ -47,6 +48,7 @@ class AccountServicesAgent(BaseTelecomAgent):
                 get_plan_details,
                 change_plan,
                 top_up,
+                get_recharge_history,
                 toggle_roaming,
                 get_balance_summary,
                 get_invoice_summary,

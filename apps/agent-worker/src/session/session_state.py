@@ -23,6 +23,10 @@ class SessionUserData:
     session_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     language: str = "fr"
     customer_context: CustomerContext | None = None
+    # Cross-call brief, fetched once at session start. Empty dict = nothing to say (a
+    # first-time caller, memory switched off, or context-service unreachable) - all three
+    # produce no instruction block, which is the correct behaviour for each.
+    caller_memory: dict = field(default_factory=dict)
     identity_verified: bool = False
     identity_attempts: int = 0
     verified_customer_id: str | None = None

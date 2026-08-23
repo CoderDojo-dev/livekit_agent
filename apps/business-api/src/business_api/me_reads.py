@@ -24,9 +24,17 @@ from uuid import UUID
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from persistence.models.billing import Account, Invoice, Notification, Payment
+from persistence.models.billing import (
+    Account,
+    Dispute,
+    Invoice,
+    Notification,
+    Payment,
+    PaymentPlan,
+    PaymentPlanInstallment,
+)
 from persistence.models.conversation import CallbackSchedule, CallSession, Turn
-from persistence.models.crm import Subscription
+from persistence.models.crm import Customer, Subscription
 from persistence.models.ocs import BalanceAccount, Recharge
 from persistence.models.portal_identity import PortalAccount, PortalSession
 from persistence.models.ticketing import Ticket
@@ -319,6 +327,12 @@ def requests(
 # Statuses that owe nothing.
 _EXCLUDED_OUTSTANDING = ("paid", "void")
 
+# A claim the customer is still waiting on. `resolved_*` and `cancelled` are closed and belong in
+# history, not on the "what is happening with my bill" panel.
+_LIVE_DISPUTE_STATUSES = ("open", "under_review", "awaiting_customer")
+_LIVE_PLAN_STATUSES = ("proposed", "active")
+_UNPAID_INSTALLMENTS = ("pending", "partial", "overdue")
+
 
 # --------------------------------------------------------------------------
 # /me/billing  (postpaid / hybrid)
@@ -364,6 +378,8 @@ def billing(
             "currency_code": "",
             "invoices": {"total": 0, "limit": size, "offset": start, "items": []},
             "payments": [],
+            "disputes": [],
+            "plan": None,
         }
 
     # Whole-account figures must not follow the invoice page: an outstanding
@@ -446,6 +462,92 @@ def billing(
         for row in payment_rows
     ]
 
+    # UC-FAC-07: a claim is about money, so it belongs on the billing screen next to the
+    # invoice it contests - not buried in the technical-request list, where a customer looking
+    # for "my complaint about the double invoice" would never think to look.
+    dispute_rows = session.execute(
+        select(
+            Dispute.reference,
+            Dispute.status,
+            Dispute.reason_code,
+            Dispute.disputed_amount,
+            Dispute.currency_code,
+            Dispute.sla_due_at,
+            Dispute.created_at,
+            Dispute.resolution_note,
+            Invoice.invoice_number,
+        )
+        .join(Invoice, Invoice.id == Dispute.invoice_id, isouter=True)
+        .where(Dispute.customer_id == customer_id)
+        .order_by(Dispute.created_at.desc())
+        .limit(_LIST_MAX)
+    ).all()
+
+    disputes = [
+        {
+            "reference": row.reference,
+            "status": row.status,
+            "reason_code": row.reason_code,
+            "disputed_amount": _num(row.disputed_amount),
+            "currency_code": row.currency_code,
+            "invoice_number": row.invoice_number,
+            "sla_due_at": _iso(row.sla_due_at),
+            "created_at": _iso(row.created_at),
+            "resolution_note": row.resolution_note,
+            "is_open": row.status in _LIVE_DISPUTE_STATUSES,
+        }
+        for row in dispute_rows
+    ]
+
+    # UC-FAC-05: the plan AND its dated schedule. `schedule_available` is reported rather than
+    # inferred from an empty list, because a plan granted before the schedule table existed has
+    # no rows - and rendering that as "nothing left to pay" would be a lie to someone mid-plan.
+    plan_row = session.scalar(
+        select(PaymentPlan)
+        .where(
+            PaymentPlan.customer_id == customer_id,
+            PaymentPlan.status.in_(_LIVE_PLAN_STATUSES),
+        )
+        .order_by(PaymentPlan.created_at.desc())
+        .limit(1)
+    )
+    plan: dict[str, Any] | None = None
+    if plan_row is not None:
+        schedule = session.execute(
+            select(
+                PaymentPlanInstallment.sequence,
+                PaymentPlanInstallment.due_date,
+                PaymentPlanInstallment.amount,
+                PaymentPlanInstallment.paid_amount,
+                PaymentPlanInstallment.status,
+            )
+            .where(PaymentPlanInstallment.payment_plan_id == plan_row.id)
+            .order_by(PaymentPlanInstallment.sequence)
+        ).all()
+        unpaid = [row for row in schedule if row.status in _UNPAID_INSTALLMENTS]
+        plan = {
+            "total_amount": _num(plan_row.total_amount),
+            "installment_count": plan_row.installment_count,
+            "installment_amount": _num(plan_row.installment_amount),
+            "status": plan_row.status,
+            "schedule_available": bool(schedule),
+            "remaining_count": len(unpaid),
+            "remaining_amount": round(
+                sum((_num(row.amount) or 0) - (_num(row.paid_amount) or 0) for row in unpaid), 3
+            ),
+            "next_due_date": _iso(unpaid[0].due_date) if unpaid else None,
+            "installments": [
+                {
+                    "sequence": row.sequence,
+                    "due_date": _iso(row.due_date),
+                    "amount": _num(row.amount),
+                    "paid_amount": _num(row.paid_amount),
+                    "status": row.status,
+                }
+                for row in schedule
+            ],
+        }
+
     currency_code = accounts[0].currency_code if accounts else ""
 
     invoices = [
@@ -493,6 +595,8 @@ def billing(
         # Payments stay a short unpaged recent list: they are context for the
         # invoices, not a browsable ledger. Capped by _LIST_MAX as before.
         "payments": payments,
+        "disputes": disputes,
+        "plan": plan,
     }
 
 
@@ -679,4 +783,57 @@ def callbacks(
             }
             for row in rows
         ],
+    }
+
+
+# Mirrors context-service caller_memory: the same rows, a different audience. That service builds
+# the brief the AGENT is handed; this builds what the CUSTOMER is shown about it, in their own
+# vocabulary and with counts rather than references. Keeping them separate is deliberate - the
+# portal must never leak an internal item the agent brief happens to carry, and the agent brief
+# must never be shaped by what looks tidy on a settings screen.
+_OPEN_TICKET_STATUSES = ("open", "in_progress", "pending")
+_OPEN_DISPUTE_STATUSES = ("open", "under_review", "awaiting_customer")
+
+
+def memory(session: Session, customer_id: UUID) -> dict[str, Any]:
+    """What the assistant remembers about this customer, and the controls over it.
+
+    `conversations_remembered` counts calls AFTER the watermark, which is what the assistant can
+    actually draw on. `open_requests` and `open_claims` are live account state and are reported
+    separately precisely because a reset does NOT clear them: the screen says so next to the
+    button, so pressing it cannot feel like a bug in either direction.
+    """
+    customer = session.get(Customer, customer_id)
+    if customer is None:
+        raise LookupError("customer not found")
+
+    watermark = customer.memory_cleared_at
+
+    calls = select(func.count(CallSession.id)).where(CallSession.customer_id == customer_id)
+    last_call = select(func.max(CallSession.start_time)).where(
+        CallSession.customer_id == customer_id
+    )
+    if watermark is not None:
+        calls = calls.where(CallSession.start_time > watermark)
+        last_call = last_call.where(CallSession.start_time > watermark)
+
+    open_requests = session.scalar(
+        select(func.count(Ticket.id)).where(
+            Ticket.customer_id == customer_id, Ticket.status.in_(_OPEN_TICKET_STATUSES)
+        )
+    )
+    open_claims = session.scalar(
+        select(func.count(Dispute.id)).where(
+            Dispute.customer_id == customer_id, Dispute.status.in_(_OPEN_DISPUTE_STATUSES)
+        )
+    )
+
+    return {
+        "enabled": bool(customer.memory_enabled),
+        "cleared_at": _iso(watermark),
+        "conversations_remembered": int(session.scalar(calls) or 0),
+        "last_conversation_at": _iso(session.scalar(last_call)),
+        # Live account state. Unaffected by the watermark, and labelled so on the screen.
+        "open_requests": int(open_requests or 0),
+        "open_claims": int(open_claims or 0),
     }

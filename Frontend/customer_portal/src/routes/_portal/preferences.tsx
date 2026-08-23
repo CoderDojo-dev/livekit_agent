@@ -3,9 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { brand, useCopy, pageTitle } from "@/lib/copy";
-import { Languages, Palette, Volume2 } from "lucide-react";
+import { Brain, Languages, Palette, Volume2 } from "lucide-react";
 import { LOCALES, LOCALE_LABEL, LOCALE_SHORT, useTranslation } from "@/lib/i18n";
-import { Card, Divider, Segmented, SectionLabel, SwitchRow } from "@/components/portal/primitives";
+import {
+  Button,
+  Card,
+  Divider,
+  Segmented,
+  SectionLabel,
+  SwitchRow,
+} from "@/components/portal/primitives";
 import { PageSection, SkeletonLine } from "@/components/portal/data";
 import { SettingsNav } from "@/components/portal/settings-nav";
 import { updatePreferences, usePreferences } from "@/lib/preferences";
@@ -20,6 +27,8 @@ import {
   setPreferredLanguage,
   type AgentLanguage,
 } from "@/lib/api/me.server";
+import { fetchMemory, resetMemory, setMemoryEnabled } from "@/lib/api/memory.server";
+import { relative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_portal/preferences")({
@@ -47,6 +56,7 @@ const SECTIONS = [
   { id: "appearance", icon: Palette },
   { id: "voice", icon: Volume2 },
   { id: "language", icon: Languages },
+  { id: "memory", icon: Brain },
 ] as const;
 
 /**
@@ -204,6 +214,171 @@ function LanguageSection() {
   );
 }
 
+/**
+ * ASSISTANT MEMORY — what the assistant carries between conversations, and the two controls
+ * the customer has over it.
+ *
+ * The screen is built around one distinction, because getting it wrong makes the feature feel
+ * broken in both directions:
+ *
+ *   - Conversation memory (how many past conversations, when the last one was) IS cleared by
+ *     the reset. That is what the customer is asking for.
+ *   - Open requests and claims are NOT, and are shown under an explicit "what this does not
+ *     change" heading. They are the customer's file, not our recollection of it, and an
+ *     assistant that "forgot" a live complaint would be broken rather than discreet.
+ *
+ * The reset is a two-step: a destructive-sounding action that fires on first click is the kind
+ * a customer presses by accident and then does not trust afterwards.
+ */
+function MemorySection() {
+  const copy = useCopy();
+  const session = usePortalSession();
+  const queryClient = useQueryClient();
+  const cid = session?.customerId ?? "unknown";
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState<"toggle" | "reset" | null>(null);
+
+  /* No `enabled` gate on the session, matching the profile query above. /_portal's beforeLoad
+     redirects to /login when the cookie is missing, so a screen only ever renders signed in; the
+     session is a CACHE KEY here, and gating on it left the query permanently disabled on the
+     render paths where the loader data types resolve as undefined. */
+  const memory = useQuery({
+    queryKey: qk.memory(cid),
+    queryFn: () => fetchMemory(),
+    staleTime: 30_000,
+  });
+
+  const state = memory.data;
+
+  async function toggle(enabled: boolean) {
+    setBusy("toggle");
+    try {
+      await setMemoryEnabled({ data: { enabled } });
+      await queryClient.invalidateQueries({ queryKey: qk.memory(cid) });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function reset() {
+    setBusy("reset");
+    try {
+      await resetMemory();
+      await queryClient.invalidateQueries({ queryKey: qk.memory(cid) });
+      setConfirming(false);
+      toast.success(copy.preferences.memoryResetDone);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <SectionLabel>{copy.preferences.memory}</SectionLabel>
+
+      <div className="mt-sp-7 space-y-sp-7">
+        {memory.isPending ? (
+          <SkeletonLine className="h-8 w-72 rounded-r-2" />
+        ) : (
+          <>
+            <SwitchRow
+              label={copy.preferences.memoryToggle.label}
+              description={copy.preferences.memoryToggle.description}
+              checked={Boolean(state?.enabled)}
+              onChange={(value) => void toggle(value)}
+            />
+
+            <Divider />
+
+            <div className="t-caption space-y-sp-2 text-ink-4">
+              {state?.enabled ? (
+                <>
+                  <p>
+                    {state.conversations_remembered > 0
+                      ? copy.preferences.memoryRemembers(state.conversations_remembered)
+                      : copy.preferences.memoryNothing}
+                  </p>
+                  {state.last_conversation_at ? (
+                    <p>{copy.preferences.memoryLast(relative(state.last_conversation_at))}</p>
+                  ) : null}
+                </>
+              ) : (
+                <p>{copy.preferences.memoryOff}</p>
+              )}
+            </div>
+
+            <Divider />
+
+            <div>
+              <div className="t-label text-ink-4">{copy.preferences.memoryResetTitle}</div>
+              <p className="t-caption mt-sp-2 max-w-xl text-ink-4">
+                {copy.preferences.memoryResetDescription}
+              </p>
+              <div className="mt-sp-5">
+                {confirming ? (
+                  <div className="flex flex-wrap items-center gap-sp-4">
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      disabled={busy !== null}
+                      aria-busy={busy === "reset"}
+                      onClick={() => void reset()}
+                    >
+                      {busy === "reset"
+                        ? copy.preferences.memoryResetBusy
+                        : copy.preferences.memoryResetAction}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      disabled={busy !== null}
+                      onClick={() => setConfirming(false)}
+                    >
+                      {copy.common.close}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={busy !== null || !state}
+                    onClick={() => setConfirming(true)}
+                  >
+                    {copy.preferences.memoryResetAction}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* The honesty block. A reset that silently left these behind would read as a bug;
+                saying so up front is what makes the control trustworthy. */}
+            <Divider />
+            <div>
+              <div className="t-label text-ink-4">{copy.preferences.memoryKeepsTitle}</div>
+              <ul className="t-caption mt-sp-3 space-y-sp-2 text-ink-4">
+                {state && state.open_requests > 0 ? (
+                  <li>{copy.preferences.memoryKeepsRequests(state.open_requests)}</li>
+                ) : null}
+                {state && state.open_claims > 0 ? (
+                  <li>{copy.preferences.memoryKeepsClaims(state.open_claims)}</li>
+                ) : null}
+                <li>{copy.preferences.memoryKeepsNote}</li>
+              </ul>
+            </div>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function PreferencesScreen() {
   const copy = useCopy();
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("appearance");
@@ -280,6 +455,12 @@ function PreferencesScreen() {
         {section === "language" && (
           <PageSection>
             <LanguageSection />
+          </PageSection>
+        )}
+
+        {section === "memory" && (
+          <PageSection>
+            <MemorySection />
           </PageSection>
         )}
 

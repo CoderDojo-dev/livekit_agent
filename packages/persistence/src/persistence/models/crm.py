@@ -53,6 +53,17 @@ class Customer(UUIDPrimaryKey, Timestamps, SoftDelete, Base):
     # by requester so tickets an admin opens directly in GLPI are discoverable and sync into
     # the mirror. Nullable: backfilled for existing customers, set at creation for new ones.
     glpi_user_id: Mapped[int | None] = mapped_column(Integer, unique=True, index=True)
+    # Conversational memory across calls, under the customer's own control.
+    #
+    # `memory_enabled` is opt-OUT (a returning caller not having to repeat themselves is the
+    # expected behaviour), and `memory_cleared_at` is a WATERMARK, not a delete: the brief the
+    # agent receives is derived only from calls after it. Nothing is destroyed, so the audit
+    # ledger, the transcripts and the retention job are untouched - which is the only way a
+    # customer-facing "forget me" can coexist with a tamper-evident audit chain.
+    memory_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    memory_cleared_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
 
     subscriptions: Mapped[list[Subscription]] = relationship(back_populates="customer")
 
@@ -61,7 +72,13 @@ class Subscription(UUIDPrimaryKey, Timestamps, SoftDelete, Base):
     __tablename__ = "subscriptions"
     __table_args__ = (
         CheckConstraint("plan_type IN ('PREPAID','POSTPAID')", name="plan_type"),
-        CheckConstraint("status IN ('ACTIVE','SUSPENDED','BLOCKED','TERMINATED')", name="status"),
+        # PENDING_ACTIVATION is a real lifecycle state, not a synthetic one: a line that is
+        # provisioned but not yet carrying traffic. Without it the "where is my activation?"
+        # question had no state to read and the activation itself had no transition to make.
+        CheckConstraint(
+            "status IN ('PENDING_ACTIVATION','ACTIVE','SUSPENDED','BLOCKED','TERMINATED')",
+            name="status",
+        ),
         {"schema": "crm"},
     )
 

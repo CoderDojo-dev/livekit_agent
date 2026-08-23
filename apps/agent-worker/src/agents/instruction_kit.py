@@ -53,6 +53,12 @@ KNOWN_TOOL_VOCABULARY: frozenset[str] = frozenset(
         "get_balance_summary",
         "make_payment",
         "request_payment_deferral",
+        "explain_invoice_increase",
+        "check_duplicate_billing",
+        "get_payment_history",
+        "get_installment_plan",
+        "open_billing_dispute",
+        "check_dispute_status",
         "confirm_payment",
         "decline_callback",
         # account services
@@ -62,14 +68,20 @@ KNOWN_TOOL_VOCABULARY: frozenset[str] = frozenset(
         "toggle_roaming",
         "record_callback",
         "record_consent",
+        # callback scheduling (AgentTask-scoped: only live while the task holds the floor)
+        "accept_slot",
+        "request_other_time",
         "record_sim_replacement_details",
         # technical
         "unblock_sim",
-        "unblock_sim_pin",
         "cancel_sim_replacement",
         "replace_sim",
         "diagnose_data_issue",
+        "diagnose_sim_issue",
         "check_network_status",
+        "check_activation_status",
+        "activate_line",
+        "get_recharge_history",
         # identity
         "verify_with_known_element",
         # ticketing

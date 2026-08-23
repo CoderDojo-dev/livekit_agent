@@ -13,7 +13,16 @@ from mcp_clients.knowledge_toolset import build_knowledge_toolset
 from providers.tts import build_persona_tts
 from tasks.payment_confirm_task import PaymentConfirmTask
 from tools import outcomes
-from tools.billing_tools import get_balance_summary, get_invoice_summary
+from tools.billing_tools import (
+    check_dispute_status,
+    check_duplicate_billing,
+    explain_invoice_increase,
+    get_balance_summary,
+    get_installment_plan,
+    get_invoice_summary,
+    get_payment_history,
+    open_billing_dispute,
+)
 from tools.escalation_tools import caller_refused_manager, escalate_to_manager
 from tools.guarded_action import execute_guarded_action
 from tools.guards import ensure_identity_verified
@@ -108,8 +117,14 @@ class BillingAgent(BaseTelecomAgent):
             tools=[
                 get_invoice_summary,
                 get_balance_summary,
+                explain_invoice_increase,
+                check_duplicate_billing,
+                get_payment_history,
+                get_installment_plan,
+                check_dispute_status,
                 make_payment,
                 request_payment_deferral,
+                open_billing_dispute,
                 route_to_account_services,
                 route_to_technical,
                 escalate_to_manager,

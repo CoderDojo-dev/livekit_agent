@@ -27,7 +27,11 @@ TARGETS = [
     ("mcp-servers/ticketing-glpi", ["../../packages/persistence/src"], "tests"),
     ("apps/business-api", ["../../packages/object-storage/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src"], "tests"),
     # P1-3: the agent-worker suite existed but was run by nothing — not by `make test`, not by CI.
-    ("apps/agent-worker", ["../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/observability-kit/src", "../../packages/object-storage/src", "../../packages/service-auth/src"], "tests"),
+    # notification-service/src: test_confirmations asserts that every confirmation builder
+    # supplies exactly the placeholders its template declares. That contract spans the two, and
+    # a literal "{reference}" reaching a customer's SMS is silent at runtime (render swallows
+    # the KeyError), so it has to be caught by a test that can see both sides.
+    ("apps/agent-worker", ["../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/observability-kit/src", "../../packages/object-storage/src", "../../packages/service-auth/src", "../../services/notification-service/src"], "tests"),
     ("apps/token-service", [], "tests"),
     # P1-3: present in CI's loop but missing here — the two inventories had drifted apart.
     # decision-service needs no extra PYTHONPATH: its test imports scorer only (stdlib), empty __init__.

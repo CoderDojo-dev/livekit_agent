@@ -29,6 +29,14 @@ class PolicyContext(BaseModel):
     plan_code: str | None = None
     enable: bool | None = None
     payment_confirmed: bool = False
+    # UC-FAC-06 (dispute) and UC-SUP-05 (line activation). Absent stays None rather than a
+    # default that reads as a fact: `open_disputes=None` means "history unreadable", which the
+    # rule escalates on, while 0 would mean "no disputes open", which it authorizes on.
+    reason_code: str | None = None
+    disputed_amount: float | None = None
+    invoice_number: str | None = None
+    open_disputes: int | None = None
+    line_status: str | None = None
 
 
 class EvaluateResponseRequest(BaseModel):

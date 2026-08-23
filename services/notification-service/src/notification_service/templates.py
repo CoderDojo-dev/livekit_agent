@@ -10,6 +10,60 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "en": ("Escalation: {full_name} ({msisdn}) requested a callback. "
                "Reason: {reason}. Area: {skill_tag}. Tunisie Telecom."),
     },
+    # --- money actions (UC-FAC-10) -------------------------------------------------------
+    # Twilio and SMTP have been real since the service was written, and the catalog covered only
+    # tickets and callbacks - so a caller could pay a bill, be granted a deferral or top up a line
+    # and receive nothing in writing. A spoken reference on a voice call is not a receipt: the
+    # caller cannot re-read it, and neither can the advisor they call back.
+    "payment_confirmed": {
+        "fr": ("Paiement de {amount} {currency} bien recu. Reference : {reference}. "
+               "Merci de votre confiance. Tunisie Telecom."),
+        "ar": ("تم استلام دفعة بقيمة {amount} {currency}. المرجع: {reference}. "
+               "شكرا لثقتكم. اتصالات تونس."),
+        "en": ("Payment of {amount} {currency} received. Reference: {reference}. "
+               "Thank you for your trust. Tunisie Telecom."),
+    },
+    "deferral_granted": {
+        "fr": ("Delai de paiement accorde : {days} jours supplementaires. "
+               "Reference : {reference}. Tunisie Telecom."),
+        "ar": ("تمت الموافقة على تأجيل الدفع: {days} أيام إضافية. "
+               "المرجع: {reference}. اتصالات تونس."),
+        "en": ("Payment deferral granted: {days} extra days. "
+               "Reference: {reference}. Tunisie Telecom."),
+    },
+    "topup_confirmed": {
+        "fr": ("Recharge de {amount} {currency} effectuee. Reference : {reference}. "
+               "Tunisie Telecom."),
+        "ar": ("تمت تعبئة رصيد بقيمة {amount} {currency}. المرجع: {reference}. اتصالات تونس."),
+        "en": ("Top-up of {amount} {currency} completed. Reference: {reference}. "
+               "Tunisie Telecom."),
+    },
+    "dispute_opened": {
+        "fr": ("Votre reclamation est enregistree sous la reference {reference}. "
+               "Suivez son avancement dans votre espace client. Tunisie Telecom."),
+        "ar": ("تم تسجيل شكواكم تحت المرجع {reference}. "
+               "تابعوا تقدمها في مساحة العميل. اتصالات تونس."),
+        "en": ("Your claim is registered under reference {reference}. "
+               "Follow its progress in your customer portal. Tunisie Telecom."),
+    },
+    "dispute_resolved": {
+        "fr": ("Votre reclamation {reference} a ete traitee : {outcome}. "
+               "Consultez votre espace client. Tunisie Telecom."),
+        "ar": ("تمت معالجة شكواكم {reference}: {outcome}. "
+               "يرجى مراجعة مساحة العميل. اتصالات تونس."),
+        "en": ("Your claim {reference} has been reviewed: {outcome}. "
+               "Check your customer portal. Tunisie Telecom."),
+    },
+    "line_activated": {
+        "fr": ("Votre ligne {msisdn} est activee et prete a l'emploi. Tunisie Telecom."),
+        "ar": ("تم تفعيل خطكم {msisdn} وهو جاهز للاستعمال. اتصالات تونس."),
+        "en": ("Your line {msisdn} is now active and ready to use. Tunisie Telecom."),
+    },
+    "plan_changed": {
+        "fr": ("Votre forfait est desormais {plan}. Reference : {reference}. Tunisie Telecom."),
+        "ar": ("أصبح اشتراككم الآن {plan}. المرجع: {reference}. اتصالات تونس."),
+        "en": ("Your plan is now {plan}. Reference: {reference}. Tunisie Telecom."),
+    },
     "ticket_created": {
         "fr": "Votre demande a bien été enregistrée. Référence du ticket : {ticket_id}. Tunisie Telecom.",
         "ar": "تم تسجيل طلبك. رقم التذكرة: {ticket_id}. اتصالات تونس.",

@@ -305,6 +305,24 @@ const en = {
     noPaymentYet: "None yet",
     settled: "Settled",
     outstandingOf: (paid: string, total: string) => `${paid} of ${total} settled`,
+    plan: "PAYMENT PLAN",
+    planRemaining: (count: number, amount: string) =>
+      count === 1 ? `1 installment left, ${amount}` : `${count} installments left, ${amount}`,
+    planNext: (when: string, amount: string) => `Next ${amount} on ${when}`,
+    planComplete: "Fully settled",
+    /* A plan granted before the schedule existed has no dates. Saying "nothing left" there
+       would tell someone mid-plan that they owe nothing, so the screen says what it can see. */
+    planNoSchedule:
+      "We cannot show the individual due dates for this plan. Contact us and a colleague will confirm them.",
+    planInstallment: (n: number, total: number) => `${n} of ${total}`,
+    disputes: "CLAIMS",
+    disputesNote: "Claims you have raised about a charge or an invoice.",
+    disputeDue: (when: string) => `Answer due ${when}`,
+    disputeAbout: (invoice: string) => `About ${invoice}`,
+    noDisputes: {
+      title: "No claims",
+      body: "If a charge looks wrong, ask the assistant to raise a claim and it will appear here with its reference.",
+    },
     payments: "PAYMENTS",
     paymentsNote: "The most recent payments we have recorded against your account.",
     noPayments: {
@@ -443,6 +461,7 @@ const en = {
       appearance: "Appearance",
       voice: "Voice and audio",
       language: "Language",
+      memory: "Assistant memory",
     },
     appearance: "APPEARANCE",
     voice: "VOICE AND AUDIO",
@@ -481,6 +500,46 @@ const en = {
         description: "Slows the assistant visual and removes non-essential animation.",
       },
     },
+    memory: "ASSISTANT MEMORY",
+    memoryToggle: {
+      label: "Let the assistant remember previous conversations",
+      description: "So you do not have to explain the same thing twice when you contact us again.",
+    },
+    memoryRemembers: (count: number) =>
+      count === 1
+        ? "1 previous conversation is remembered."
+        : `${count} previous conversations are remembered.`,
+    memoryNothing: "Nothing is remembered yet.",
+    memoryLast: (when: string) => `Last conversation ${when}.`,
+    memoryOff: "Memory is off. Every conversation starts from nothing.",
+    memoryResetTitle: "Start fresh",
+    memoryResetDescription:
+      "The assistant will begin your next conversation knowing nothing about the previous ones.",
+    memoryResetAction: "Clear what the assistant remembers",
+    memoryResetBusy: "Clearing…",
+    memoryResetDone: "Cleared. Your next conversation starts fresh.",
+    /*
+     * The most important copy on this screen.
+     *
+     * Reset moves a watermark; it does not delete. Two things therefore survive it, and a
+     * customer who is not told will read each of them as the button having failed:
+     * their open requests and claims (which the assistant must still see — they are the
+     * customer's file, not our recollection of them), and the recorded conversations
+     * themselves (governed by consent and retention, not by a settings toggle).
+     * Saying it plainly here is the difference between a privacy control someone trusts and
+     * one they conclude is broken or dishonest.
+     */
+    memoryKeepsTitle: "What this does not change",
+    memoryKeepsRequests: (count: number) =>
+      count === 1
+        ? "Your 1 open request stays visible to the assistant."
+        : `Your ${count} open requests stay visible to the assistant.`,
+    memoryKeepsClaims: (count: number) =>
+      count === 1
+        ? "Your 1 open claim stays visible to the assistant."
+        : `Your ${count} open claims stay visible to the assistant.`,
+    memoryKeepsNote:
+      "Anything still open is part of your account, not part of what we remember about a conversation. Recorded conversations are kept under our retention policy and are not removed by this button.",
     reduceMotionNote:
       "Applies across the portal immediately, including the assistant visual. Your system setting still wins when it asks for reduced motion.",
   },
@@ -627,6 +686,31 @@ const en = {
       overdue: "Overdue",
       disputed: "Disputed",
       void: "Cancelled",
+    },
+    /* billing.disputes CHECK constraints, in the customer's words. Never the raw code: a
+       screen that shows "resolved_rejected" is showing a database value, not an answer. */
+    disputeStatus: {
+      open: "Received",
+      under_review: "Being reviewed",
+      awaiting_customer: "Waiting on you",
+      resolved_accepted: "Upheld",
+      resolved_rejected: "Not upheld",
+      cancelled: "Withdrawn",
+    },
+    disputeReason: {
+      amount_incorrect: "Amount looks wrong",
+      service_not_rendered: "Service not provided",
+      double_billing: "Billed twice",
+      unrecognized_charge: "Unrecognised charge",
+      payment_not_credited: "Payment not credited",
+      other: "Other",
+    },
+    installmentStatus: {
+      pending: "Due",
+      paid: "Paid",
+      partial: "Partly paid",
+      overdue: "Overdue",
+      cancelled: "Cancelled",
     },
     balanceType: { main: "Credit", data: "Data", voice: "Calls", sms: "Texts" },
     rechargeChannel: {
