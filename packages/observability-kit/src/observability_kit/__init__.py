@@ -22,6 +22,7 @@ from observability_kit.metrics import (
     incr_policy_verdict,
     metrics_available,
     render_metrics,
+    serve_metrics,
 )
 from observability_kit.telemetry import (
     configure_tracer,
@@ -58,6 +59,7 @@ __all__ = [
     "record_ttft",
     "render_metrics",
     "route_template",
+    "serve_metrics",
     "set_correlation_id",
     "show_correlation_in_logs",
     "trace_requests",

@@ -100,14 +100,7 @@ observability-down:  ## Stop Prometheus + Grafana, keeping the apps running
 	$(DOCKER) compose -f $(INFRA) -f $(APPS) -f $(OBS) stop prometheus grafana
 
 metrics:  ## Show what each service is exposing on /metrics
-	@printf "%-22s %-9s %-10s %s
-" SERVICE PORT INSTRUMENTS SERIES
-	@for entry in context-service:8101 knowledge-service:8102 decision-service:8103 	              policy-service:8104 execution-service:8105 notification-service:8106 	              token-service:8107 business-api:8108 ocs-billing-sim:8109 	              nms-sim:8110 provisioning-sim:8111; do 		name=$${entry%%:*}; port=$${entry##*:}; 		body=$$(curl -s -m 3 "http://127.0.0.1:$$port/metrics" || true); 		if [ -z "$$body" ]; then 			printf "%-22s %-9s %-10s %s
-" "$$name" "$$port" "-" "unreachable"; 		else 			declared=$$(printf '%s' "$$body" | grep -c "^# HELP telecom_" || true); 			series=$$(printf '%s' "$$body" | grep -c "^telecom_" || true); 			printf "%-22s %-9s %-10s %s
-" "$$name" "$$port" "$$declared" "$$series"; 		fi; 	done
-	@echo ""
-	@echo "INSTRUMENTS = metrics declared. SERIES = label combinations observed so far;"
-	@echo "0 means the service has simply not handled a request yet, not that it is broken."
+	$(PYTHON) scripts/metrics_check.py
 
 down:  ## Stop everything (infra + apps + observability + optional livekit)
 	$(DOCKER) compose -f $(INFRA) -f $(APPS) -f $(OBS) --profile self-hosted-livekit down --remove-orphans

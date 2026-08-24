@@ -31,7 +31,7 @@ from providers.noise_cancellation import build_noise_cancellation
 from providers.session_factory import build_agent_session
 from session import SessionUserData
 
-from observability_kit import configure_tracer
+from observability_kit import configure_tracer, install_log_correlation, serve_metrics
 
 load_dotenv()
 root_logger = logging.getLogger()
@@ -46,6 +46,15 @@ logger = logging.getLogger("agent-worker")
 
 settings = get_settings()
 CALLER_MSISDN_ATTRIBUTE = "telecom.caller_msisdn"
+
+# Process-level, not per job. A worker that has taken no call yet must still answer a scrape:
+# otherwise Prometheus reports it down and the fleet view lies. Never raises - a metrics port
+# that cannot bind must not stop the worker answering the phone.
+if settings.metrics_port:
+    serve_metrics(settings.metrics_port)
+# The worker has no request middleware to bind an id, but its own log records should still carry
+# the field so one formatter works across the whole platform.
+install_log_correlation()
 
 
 server = AgentServer(

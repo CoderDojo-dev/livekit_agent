@@ -63,3 +63,37 @@ def test_identity_failure_alone_does_not_escalate():
 def test_abuse_escalates_without_consent():
     result = _call(reason="abuse", caller_agreed=False)
     assert not isinstance(result, str)
+
+
+def _escalation_count(trigger: str) -> float:
+    """The escalation counter's current value for one trigger, straight from the registry."""
+    from observability_kit.metrics import REGISTRY
+
+    value = REGISTRY.get_sample_value(
+        "telecom_escalations_total", {"trigger": trigger}
+    )
+    return float(value or 0)
+
+
+def test_a_committed_escalation_is_counted():
+    """Regression: the counter existed and nothing ever incremented it.
+
+    `telecom_escalations_total` was declared, exported and permanently zero, so the dashboard
+    panel could only read "No data" no matter how many callers were handed to a human.
+    """
+    before = _escalation_count("abuse")
+    _call(reason="abuse", caller_agreed=False)
+    assert _escalation_count("abuse") == before + 1
+
+
+def test_an_escalation_that_was_only_OFFERED_is_not_counted():
+    """The count must mean handoffs that HAPPENED.
+
+    Without consent the tool returns an instruction to ask the caller first; counting that would
+    inflate the series with escalations that never occurred, and the number an operator reads as
+    "work handed to humans" would be wrong in the direction that hides nothing and invents work.
+    """
+    before = _escalation_count("cannot_help")
+    result = _call(reason="cannot_help", caller_agreed=False)
+    assert isinstance(result, str)  # deferred, not committed
+    assert _escalation_count("cannot_help") == before

@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     livekit_api_key: str = Field("devkey", alias="LIVEKIT_API_KEY")
     livekit_api_secret: str = Field("devsecret_change_me", alias="LIVEKIT_API_SECRET")
     livekit_agent_name: str = Field("telecom-agent", alias="LIVEKIT_AGENT_NAME")
+    # Prometheus exposition for the worker. It is not an ASGI app, so `instrument_app` does
+    # not reach it: without this port the four instruments only the worker records (voice
+    # TTFA/TTFT, provider fallbacks, escalations) are written to a registry nothing scrapes.
+    # 0 disables the exposition.
+    metrics_port: int = Field(8112, alias="AGENT_WORKER_METRICS_PORT")
 
     # --- Language scope / spike session language ---
     supported_languages: str = Field("fr,ar,en", alias="SUPPORTED_LANGUAGES")

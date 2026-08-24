@@ -108,7 +108,19 @@ describes *this* platform, and the verdict share is its most load-bearing ratio 
 anything else does when a threshold, a catalogue or an upstream changes.
 
 Dashboards are edited as JSON here, not in the browser (`allowUiUpdates: false`): a dashboard
-edited in a container and never exported disappears with it.
+edited in a container and never exported disappears with it. The JSON is produced by
+`scripts/build_dashboards.py` — run it after a change and commit the result. The generator owns
+the grid maths (two panel heights across both boards, no overlaps, no gaps) and the ratio idiom,
+so a new panel cannot drift from the rest by hand.
+
+### `No data` versus « aucun … »
+
+A panel showing Grafana's bare `No data` cannot be told apart from a broken one. Every panel here
+declares its own empty state instead, in words that say which it is: *« aucune erreur — c'est le
+bon état »* is a result, *« aucun appel sur la période »* is an absence of input, and
+*« aucune notification envoyée sur la période »* names what is missing. A ratio never renders 0%
+when nothing happened — the denominator is guarded with `> 0`, so the panel falls to its empty
+state rather than reporting "verified healthy" about traffic that did not exist.
 
 ---
 

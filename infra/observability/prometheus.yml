@@ -43,6 +43,13 @@ scrape_configs:
           - "business-api:8108"
         labels:
           tier: platform
+      # The agent worker. Not an ASGI app and not in the list above for that reason: it serves
+      # its exposition from a `prometheus_client` thread rather than a FastAPI route. It is the
+      # ONLY source of voice TTFA/TTFT, provider fallbacks and escalations, so leaving it out is
+      # what made four dashboard panels permanently empty.
+      - targets: ["agent-worker:8112"]
+        labels:
+          tier: worker
       # The three simulators. Same contract as a carrier system, and worth the same visibility:
       # when one of them is the thing that is slow, the dashboard should say so by name.
       - targets:

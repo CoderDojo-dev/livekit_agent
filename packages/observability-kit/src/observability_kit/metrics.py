@@ -234,3 +234,42 @@ def render_metrics() -> tuple[bytes, str]:
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("metrics rendering failed: %s", exc)
         return b"# metrics rendering failed\n", CONTENT_TYPE_LATEST
+
+
+#: Guard so a process that calls `serve_metrics` twice does not try to bind twice.
+_exposition_port: int | None = None
+
+
+def serve_metrics(port: int, addr: str = "0.0.0.0") -> bool:
+    """Expose `/metrics` from a process that has no HTTP server of its own.
+
+    `instrument_app` covers the eleven FastAPI services. The agent worker is not one of them: it
+    is a LiveKit job runner with no ASGI app, so the four instruments only IT records - voice
+    TTFA and TTFT, provider fallbacks, escalations - were written to a registry nothing could
+    ever scrape. Declared, recorded, and unreachable.
+
+    `prometheus_client.start_http_server` exists for exactly this: a daemon thread serving the
+    exposition and nothing else. It is a thread rather than an async task on purpose - the worker's
+    event loop belongs to the call, and a scrape must never contend with audio.
+
+    Returns whether an exposition is now being served, and never raises: a metrics endpoint that
+    fails to bind must not stop a worker from answering the phone.
+    """
+    global _exposition_port
+    if not _PROM_AVAILABLE:
+        logger.info("prometheus_client absent; no metrics exposition on port %s", port)
+        return False
+    if _exposition_port is not None:
+        return _exposition_port == port
+
+    try:
+        from prometheus_client import start_http_server
+
+        start_http_server(port, addr=addr, registry=REGISTRY)
+    except Exception as exc:
+        logger.warning("could not serve metrics on %s:%s: %s", addr, port, exc)
+        return False
+
+    _exposition_port = port
+    logger.info("metrics exposition serving on %s:%s/metrics", addr, port)
+    return True

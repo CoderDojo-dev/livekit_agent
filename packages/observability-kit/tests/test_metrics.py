@@ -126,3 +126,40 @@ def test_declaring_instruments_twice_is_harmless() -> None:
     metrics._build()
     metrics._build()
     assert metrics.metrics_available()
+
+
+# --- the standalone exposition (the agent worker's only route to a scrape) ---------------------
+def test_serve_metrics_exposes_what_the_helpers_record() -> None:
+    """The chain the worker depends on, asserted end to end.
+
+    `instrument_app` covers the eleven FastAPI services. The worker is a LiveKit job runner with
+    no ASGI app, so `serve_metrics` is the ONLY way its four instruments - voice TTFA/TTFT,
+    provider fallbacks, escalations - reach Prometheus. If the thread served a different registry
+    than the helpers write to, every one of them would be silently unreachable, which is exactly
+    the state this replaced.
+    """
+    import urllib.request
+
+    port = 9401
+    assert metrics.serve_metrics(port), "prometheus_client could not bind the exposition"
+
+    metrics.incr_escalation("served_trigger")
+    metrics.incr_fallback("served_component")
+    metrics.record_ttfa(0.42, "fr")
+
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=5) as response:
+        served = response.read().decode()
+
+    assert 'trigger="served_trigger"' in served
+    assert 'component="served_component"' in served
+    assert 'language="fr"' in served
+
+
+def test_serving_twice_on_the_same_port_is_a_no_op() -> None:
+    # Called at module import; a reload must not try to bind an occupied port and log a scare.
+    assert metrics.serve_metrics(9401) is True
+
+
+def test_serving_on_a_second_port_is_refused_rather_than_silently_ignored() -> None:
+    # One exposition per process. Returning False says so instead of pretending it worked.
+    assert metrics.serve_metrics(9402) is False

@@ -7,6 +7,7 @@ import logging
 from agents.manager_agent import ManagerAgent
 from livekit.agents import Agent, RunContext, function_tool
 
+from observability_kit import incr_escalation
 from tools.escalation_policy import EscalationPolicy, decide
 from tools.voice_flow import current_chat_ctx, handoff_with_message
 
@@ -102,6 +103,12 @@ async def escalate_to_manager(
 
     user_data.current_persona_skill_tag = _skill_tag_for(context)
     user_data.human_transfer_announced = True
+
+    # The escalation counter had no caller anywhere: the instrument was declared and never
+    # incremented, so the dashboard panel could only ever read "No data". Counted HERE, at the
+    # point the handoff is committed - after the consent gate and the offer budget, so an
+    # escalation that was merely OFFERED is not counted as one that happened.
+    incr_escalation(trigger or "unspecified")
 
     next_agent = ManagerAgent(chat_ctx=current_chat_ctx(context), language=_resolve_language(context))
 
