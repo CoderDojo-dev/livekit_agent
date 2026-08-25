@@ -7,8 +7,10 @@ the assistant tab, the request list, the billing screen, the per-account
 preference store -- is only reachable by signing in AS that customer, and only
 three of the eight seeded customers had a login.
 
-The password is shared and obvious on purpose: these are seed rows in a
-development database, and a per-customer secret nobody can remember helps nobody.
+Each login IS the customer's own email address, which is how a real portal works
+and what a real signup will produce. The password is shared and obvious on
+purpose: these are seed rows in a development database, and a per-customer secret
+nobody can remember helps nobody.
 It is written here rather than generated so the value is discoverable by reading
 the file, and the hash is produced by the SAME hasher business-api verifies with
 (business_api.infrastructure.auth.passwords), so a login created here is
@@ -49,9 +51,18 @@ def _hasher():
     return passwords
 
 
-def seed() -> None:
+def seed(reset_passwords: bool = False) -> None:
+    """Create a login for every customer that lacks one.
+
+    ``reset_passwords`` additionally sets EXISTING client accounts back to
+    SEED_PASSWORD. Off by default and explicit on purpose: silently rewriting a
+    password somebody chose is the kind of helpfulness that loses an afternoon.
+    It exists because accounts seeded by earlier scripts carry passwords nobody
+    recorded, which makes them unusable for testing without it.
+    """
     passwords = _hasher()
     created: list[tuple[str, str]] = []
+    reset: list[str] = []
 
     with session_scope() as session:
         for customer in session.scalars(select(Customer).order_by(Customer.created_at)):
@@ -59,13 +70,27 @@ def seed() -> None:
                 select(PortalAccount).where(PortalAccount.customer_id == customer.id)
             )
             if existing is not None:
+                if reset_passwords:
+                    algorithm, params, encoded = passwords.hash_password(SEED_PASSWORD)
+                    existing.password_hash = encoded
+                    existing.password_algo = algorithm
+                    existing.password_params = params
+                    # A locked-out account is no more usable than an unknown password.
+                    existing.failed_attempts = 0
+                    existing.locked_until = None
+                    existing.is_active = True
+                    reset.append(existing.email)
                 continue
 
-            # A login address derived from the person, not from their real mailbox:
-            # crm.customers.email is where NOTIFICATIONS go, and a seeded login
-            # should never be mistaken for a real address somebody might write to.
-            login = f"{customer.first_name}.{customer.last_name}".lower().replace(" ", "-")
-            login = f"{login}@portal.test"
+            # The customer's OWN email is the login, because that is what a portal
+            # login is in production: you sign in with the address the operator
+            # already holds for you. The first version of this minted
+            # firstname.lastname@portal.test, which is a fake domain nobody owns --
+            # fine for a fixture, wrong for a system whose next step is real signups.
+            login = (customer.email or "").strip().lower()
+            if not login:
+                print(f"  skipped {customer.first_name} {customer.last_name}: no email on file")
+                continue
 
             algorithm, params, encoded = passwords.hash_password(SEED_PASSWORD)
             session.add(
@@ -82,13 +107,17 @@ def seed() -> None:
             )
             created.append((f"{customer.first_name} {customer.last_name}", login))
 
-    if not created:
+    if reset:
+        print(f"reset {len(reset)} existing passwords to {SEED_PASSWORD}")
+        for login in reset:
+            print(f"  {login}")
+    if created:
+        print(f"created {len(created)} portal logins (password: {SEED_PASSWORD})")
+        for name, login in created:
+            print(f"  {name:<20} {login}")
+    if not created and not reset:
         print("every customer already has a portal login - nothing to do")
-        return
-    print(f"created {len(created)} portal logins (password: {SEED_PASSWORD})")
-    for name, login in created:
-        print(f"  {name:<20} {login}")
 
 
 if __name__ == "__main__":
-    sys.exit(seed())
+    sys.exit(seed(reset_passwords="--reset-passwords" in sys.argv))

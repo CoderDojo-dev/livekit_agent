@@ -1,8 +1,9 @@
 """Deterministic, interruption-safe clarification and escalation.
 
 The first clarification is spoken directly, then StopResponse terminates the
-tool-only turn without creating an empty LLM-to-TTS stream. The third failed
-clarification offers the caller a transfer instead of forcing one.
+tool-only turn without creating an empty LLM-to-TTS stream. A failed clarification
+never FORCES a transfer: it offers one, and only after a different approach has
+been tried.
 """
 from __future__ import annotations
 
@@ -21,18 +22,48 @@ _OFFER_CLARIFY = {
           "then ask if they would like to speak with a manager. Wait for their answer.",
 }
 
+# Attempt three changes STRATEGY, it does not reach for a human.
+#
+# Three failed clarifications usually means the QUESTION failed, not the caller.
+# On a phone line the words arrive through a speech recogniser, so the common
+# cause is a mis-transcribed place name, reference or number -- and offering a
+# manager for that escalates a caller who never needed one, over a problem a
+# closed question or a spelled-out reference would have solved. The human offer
+# still comes, one attempt later, if the different approach also fails.
+_TRY_DIFFERENTLY = (
+    "Do NOT offer a transfer and do NOT repeat your previous question. Something in "
+    "what you heard is probably mis-transcribed rather than unclear. Change "
+    "approach: ask a CLOSED question they can answer with yes or no, or offer two "
+    "concrete options to choose between, or ask them to spell the word or say the "
+    "digits one by one. Stay warm and brief, and never suggest the problem is theirs."
+)
+
+# The attempt at which a different approach is tried, and the one at which a human
+# is first offered. They are deliberately separate numbers.
+_RETRY_DIFFERENTLY_AT = 3
+_OFFER_HUMAN_AT = 4
+
 
 @function_tool()
 async def request_clarification(
     context: RunContext,
     question: str,
 ) -> Agent | str | None:
-    """Ask one clarification. Offer escalation deterministically after the third attempt."""
+    """Ask one clarification, escalating the STRATEGY before escalating the call.
+
+    attempts 1-2  ask the question as given
+    attempt  3    change approach (closed question, options, spell it out)
+    attempt  4+   only now offer a human, and only by asking first
+    """
     user_data = context.session.userdata
     user_data.clarification_attempts += 1
     user_data._clarification_pending = True
 
-    if user_data.clarification_attempts >= 3:
+    # A different question first; a human only if that fails too.
+    if user_data.clarification_attempts == _RETRY_DIFFERENTLY_AT:
+        return _TRY_DIFFERENTLY
+
+    if user_data.clarification_attempts >= _OFFER_HUMAN_AT:
         language = _resolve_language(context)
         trigger = decide(user_data)
         if not trigger or trigger == "frustration":

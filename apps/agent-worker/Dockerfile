@@ -7,6 +7,11 @@ RUN useradd -m app
 COPY packages/ ./packages/
 RUN pip install ./packages/domain-core ./packages/persistence ./packages/audit-trail ./packages/pii-shield ./packages/observability-kit ./packages/service-auth ./packages/cache ./packages/object-storage ./packages/notification-client ./packages/integration-adapters
 COPY apps/agent-worker/ ./apps/agent-worker/
+# scripts/agent_readiness.py walks the real persona graph and probes the services
+# behind their tools, so it has to run where those personas import and those
+# services are reachable. Same placement as knowledge-service and
+# notification-service, which ship scripts/ for the same reason.
+COPY scripts/ /app/scripts/
 RUN pip install ./apps/agent-worker
 
 # Switch to the 'app' user before downloading models so they are stored in

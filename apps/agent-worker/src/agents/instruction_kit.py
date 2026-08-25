@@ -185,6 +185,33 @@ TOOL_TIMING_POLICY = (
 )
 
 
+# The anti-invention rule, on EVERY persona.
+#
+# KNOWLEDGE_ABSTENTION_RULE below covers only what knowledge_search returns, and it
+# is appended only to personas that declare the knowledge capability -- so
+# ManagerAgent, the terminal persona talking to an already-frustrated caller, was
+# the one with no general grounding rule at all. Nothing in its prompt forbade
+# inventing a balance, a date or an advisor's name.
+#
+# The last clause matters as much as the first: on a phone line the caller's own
+# words arrive through a speech recogniser, so a number they "said" may be a
+# number the recogniser guessed. Repeating it back as though it were verified is
+# how a mis-transcription becomes a confirmed fact in the caller's mind and, one
+# turn later, in an action.
+GROUNDING_RULE = (
+    "\n\nFacts about this caller: every specific detail you state about their "
+    "account -- an amount, a date, a reference, a status, a plan name, a phone "
+    "number, an advisor's name -- must come from a tool result in THIS "
+    "conversation. If no tool gave it to you, say plainly that you do not have it "
+    "and offer to check. Never guess, never reconstruct from memory, and never "
+    "present a general fact as if it were specific to them. If a tool answered "
+    "'unavailable' or 'refused', say so honestly and never fill the gap yourself. "
+    "And treat what you heard as heard, not as verified: when a caller gives a "
+    "number, a reference or a name, confirm it back as something to check rather "
+    "than as something already established."
+)
+
+
 # --------------------------------------------------------------------------- #
 # Derived routing mandate
 # --------------------------------------------------------------------------- #
@@ -287,6 +314,7 @@ def build_persona_instructions(
     parts: list[str] = [
         head,
         routing_mandate(available),
+        GROUNDING_RULE,
         CLOSING_PROTOCOL,
         LANGUAGE_SWITCH_POLICY,
         TOOL_TIMING_POLICY,

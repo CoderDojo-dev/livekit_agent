@@ -15,13 +15,17 @@ HTTP_SERVICES = {
     "notification-service": 8106,
     "token-service": 8107,
     "business-api": 8108,
-}
-
-TCP_SERVICES = {
+    # The three MCP servers all serve /health now. They were TCP-only because
+    # two of them did not, and a listening socket is not a working service: a
+    # process wedged after startup accepts the connection and answers nothing.
     "ai-knowledge-rag": 8201,
     "ticketing-glpi": 8202,
     "messaging-gateway": 8203,
 }
+
+# Nothing left that can only be checked by opening a socket. Kept (empty) rather
+# than deleted so the distinction stays visible for whatever is added next.
+TCP_SERVICES: dict[str, int] = {}
 
 
 def _http_up(port: int) -> bool:

@@ -133,9 +133,9 @@ services:
           {"id":"nms-sim","name":"nms-sim","domain":"network simulation","origin":"http://nms-sim:8108","path":"/health","probe_kind":"liveness","required":true},
           {"id":"provisioning-sim","name":"provisioning-sim","domain":"provisioning simulation","origin":"http://provisioning-sim:8109","path":"/health","probe_kind":"liveness","required":true},
           {"id":"ticketing-glpi","name":"ticketing-glpi","domain":"ticketing","origin":"http://ticketing-glpi:8202","path":"/health","probe_kind":"liveness","required":false},
-          {"id":"ai-knowledge-rag","name":"ai-knowledge-rag","domain":"knowledge MCP","probe_kind":"none","required":true},
-          {"id":"messaging-gateway","name":"messaging-gateway","domain":"messaging MCP","probe_kind":"none","required":false},
-          {"id":"agent-worker","name":"agent-worker","domain":"voice orchestration","probe_kind":"none","required":true}
+          {"id":"ai-knowledge-rag","name":"ai-knowledge-rag","domain":"knowledge MCP","origin":"http://ai-knowledge-rag:8201","path":"/health","probe_kind":"liveness","required":true},
+          {"id":"messaging-gateway","name":"messaging-gateway","domain":"messaging MCP","origin":"http://messaging-gateway:8203","path":"/health","probe_kind":"liveness","required":false},
+          {"id":"agent-worker","name":"agent-worker","domain":"voice orchestration","probe_kind":"none","required":false}
         ]
     depends_on:
       postgres: { condition: service_healthy }
