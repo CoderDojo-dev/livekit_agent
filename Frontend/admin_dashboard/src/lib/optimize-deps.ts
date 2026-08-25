@@ -63,6 +63,10 @@ export const TANSTACK_TRANSITIVE_DEPS = [
  */
 export const APP_RUNTIME_DEPS = [
   "@tanstack/react-query",
+  // /login only. It reaches the browser exactly when the auth backdrop mounts,
+  // which is the tail of a page load — precisely the window where a late
+  // discovery would roll browserHash under a live React tree.
+  "@designcodeio/threeui",
   // The heavy visual packages: the ones most likely to be reached late, because
   // they load with a chart panel or a dialog rather than with the shell.
   "recharts",

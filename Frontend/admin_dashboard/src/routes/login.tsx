@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button, Card, TextField } from "@/components/nexus/primitives";
 import { BrandMark } from "@/components/nexus/brand-mark";
+import { AuthBackdrop } from "@/components/nexus/auth-backdrop";
 import { login } from "@/lib/api/auth.server";
 import { errorMessage } from "@/lib/api/errors";
 import { BRAND, pageTitle } from "@/lib/nexus/brand";
@@ -38,8 +39,9 @@ function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-surface-0 px-sp-8">
-      <Card className="w-full max-w-[380px]">
+    <div className="relative flex min-h-screen items-center justify-center px-sp-8">
+      <AuthBackdrop />
+      <Card className="relative z-10 w-full max-w-[380px]">
         <div className="mb-sp-7 flex flex-col items-center text-center">
           {/* The product mark, not a generic login glyph — the sign-in screen is the first place
            * the identity is seen, so it shows the same mark the sidebar does. */}

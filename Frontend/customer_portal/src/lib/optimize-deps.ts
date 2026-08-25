@@ -68,6 +68,10 @@ export const APP_RUNTIME_DEPS = [
   // /assistant only — the heaviest late graph in the app.
   "@livekit/components-react",
   "livekit-client",
+  // /login and /signup only. It reaches the browser exactly when the auth
+  // backdrop mounts, which is the tail of a page load — precisely the window
+  // where a late discovery would roll browserHash under a live React tree.
+  "@designcodeio/threeui",
   "@tanstack/react-query",
   "motion/react",
   "lucide-react",

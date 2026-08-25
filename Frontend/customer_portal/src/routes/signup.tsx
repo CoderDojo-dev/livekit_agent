@@ -10,9 +10,11 @@
  * not of two pages. The choice is now a segmented control at the top, and
  * /register redirects here.
  */
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { Button, Card, SectionLabel, Segmented } from "@/components/portal/primitives";
+import { Button, SectionLabel } from "@/components/portal/primitives";
+import { AuthShell } from "@/components/portal/auth-shell";
+import { SlidePanel, SlideTabs } from "@/components/portal/slide-tabs";
 import { listCities, register, signup, type City } from "@/lib/api/auth.server";
 import { errorMessage } from "@/lib/api/errors";
 import { useCopy, pageTitle } from "@/lib/copy";
@@ -120,10 +122,17 @@ function AccountPage() {
 
   const mismatch = confirm.length > 0 && password !== confirm;
 
-  const options = useMemo(
-    () => [copy.account.modeNew, copy.account.modeExisting] as const,
-    [copy.account.modeExisting, copy.account.modeNew],
-  );
+  const tabs = [
+    { value: "new" as const, label: copy.account.modeNew },
+    { value: "existing" as const, label: copy.account.modeExisting },
+  ] as const;
+
+  // The side the incoming panel travels FROM, matching how the two options read
+  // as a sequence: "Nouveau client" is the start of the journey and arrives from
+  // the right moving left; "Déjà une ligne" is the step you already took and
+  // arrives from the left moving right. A ref, not state: it is read during the
+  // render that follows a click and must not schedule one of its own.
+  const direction = useRef(1);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -161,24 +170,27 @@ function AccountPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-start justify-center px-sp-5 py-sp-8 sm:items-center sm:px-sp-8 sm:py-sp-10">
-      <Card inset={false} className="w-full max-w-[560px] p-sp-6 sm:p-sp-8">
-        <div className="mb-sp-7 flex flex-col items-center gap-sp-4 text-center">
-          <h1 className="t-title-3 text-ink-1">{copy.account.title}</h1>
-          <Segmented
-            options={options}
-            value={isNew ? copy.account.modeNew : copy.account.modeExisting}
-            onChange={(chosen) => {
-              setMode(chosen === copy.account.modeNew ? "new" : "existing");
-              setError(null);
-            }}
-            label={copy.account.title}
-          />
-          <p className="t-caption max-w-[42ch] text-ink-4">
-            {isNew ? copy.account.subtitleNew : copy.account.subtitleExisting}
-          </p>
-        </div>
+    <AuthShell width={560} scaleToFit>
+      <div className="mb-sp-7 flex flex-col items-center gap-sp-4 text-center">
+        <h1 className="t-title-3 text-ink-1">{copy.account.title}</h1>
+        <SlideTabs
+          tabs={tabs}
+          value={mode}
+          onChange={(next) => {
+            if (next === mode) return;
+            // new -> enters from the right (+1); existing -> from the left (-1).
+            direction.current = next === "new" ? 1 : -1;
+            setMode(next);
+            setError(null);
+          }}
+          label={copy.account.title}
+        />
+        <p className="t-caption max-w-[42ch] text-ink-4">
+          {isNew ? copy.account.subtitleNew : copy.account.subtitleExisting}
+        </p>
+      </div>
 
+      <SlidePanel panelKey={mode} direction={direction.current}>
         <form onSubmit={onSubmit} className="flex flex-col gap-sp-7">
           {isNew ? (
             <section className="flex flex-col gap-sp-5">
@@ -348,13 +360,13 @@ function AccountPage() {
                 : copy.account.submitExisting}
           </Button>
         </form>
+      </SlidePanel>
 
-        <div className="mt-sp-7 border-t border-stroke-subtle pt-sp-6 text-center">
-          <Link to="/login" className="t-caption text-ink-3 hover:text-ink-1">
-            {copy.account.haveOne}
-          </Link>
-        </div>
-      </Card>
-    </div>
+      <div className="mt-sp-7 border-t border-stroke-subtle pt-sp-6 text-center">
+        <Link to="/login" className="t-caption text-ink-3 hover:text-ink-1">
+          {copy.account.haveOne}
+        </Link>
+      </div>
+    </AuthShell>
   );
 }
