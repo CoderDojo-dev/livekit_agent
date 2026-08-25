@@ -376,6 +376,14 @@ class CallbackScheduleTask(AgentTask[bool]):
         spoken = _spoken(chosen, language)
         user_data.callback_requested = True
         user_data.callback_when = chosen
+        # reserve() picks a NAMED advisor and returns the whole booking. Keeping it
+        # is what lets the escalation tell the caller who is ringing them and when,
+        # instead of "an advisor, at some point": telephony.sip_transfer reads this.
+        # Discarding it was why the promise had to stay vague.
+        user_data.callback_booking = {
+            **(booked if isinstance(booked, dict) else {}),
+            "spoken_when": spoken,
+        }
 
         channels = await self._notify(language, spoken)
         if channels:

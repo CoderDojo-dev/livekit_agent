@@ -46,6 +46,10 @@ class SessionUserData:
     current_persona_skill_tag: str = "general"
     callback_requested: bool = False
     callback_when: str | None = None
+    # The booking reserve() returned: the assigned advisor's name, the scheduled
+    # time and the caller's number. Held so the escalation confirmation can name
+    # them rather than promising "an advisor" at no particular time.
+    callback_booking: dict = field(default_factory=dict)
     human_transfer_announced: bool = False
     human_transfer_in_progress: bool = False
     human_transfer_outcome: str | None = None

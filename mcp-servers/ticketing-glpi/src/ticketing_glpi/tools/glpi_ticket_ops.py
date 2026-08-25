@@ -72,6 +72,52 @@ def _internal_headers() -> dict:
         return headers
 
 
+async def _notify(customer_id: str, template: str, params: dict, language: str = "") -> bool:
+    """Send one written confirmation. Returns whether it went out. Never raises.
+
+    WHY THIS IS A FUNCTION AND NOT FIVE COPIES
+    create_ticket had this inline and no other lifecycle step had it at all, so a
+    caller was told when a ticket was OPENED and then heard nothing when it was
+    updated, resolved, closed or withdrawn. The templates for those steps already
+    existed in three languages -- `ticket_resolved` and `ticket_updated` were
+    fully written and had zero senders anywhere in the tree.
+
+    ``language`` empty means "use the customer's preferred language": the
+    notification-service resolves it from crm.customers, which is a better source
+    than whatever the caller happened to pass, and the only source at all when a
+    ticket moves because a technician changed it rather than because someone rang.
+
+    A confirmation that cannot be sent must never fail the ticket operation that
+    triggered it. The ticket really did move; the message is a courtesy on top.
+    """
+    if not customer_id:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(
+                f"{NOTIFICATION_SERVICE_URL}/notify",
+                json={
+                    # Centralized resolution: the notification-service maps customer_id -> the
+                    # customer's WhatsApp/phone/email itself. We never pass a contact handle.
+                    "customer_id": customer_id,
+                    "channel": "whatsapp",
+                    "template": template,
+                    "language": language,
+                    "params": params,
+                },
+                headers=_internal_headers(),
+            )
+            return resp.status_code == 200 and bool(resp.json().get("sent", False))
+    except httpx.HTTPError:
+        return False
+
+
+async def _customer_of(ticket_id: str) -> str:
+    """Who to tell about this ticket, from the mirror. Empty when unknown."""
+    row = await asyncio.to_thread(mirror.read_status, ticket_id)
+    return (row or {}).get("customer_id") or ""
+
+
 async def create_ticket(customer_id: str, subject: str, description: str,
                         language: str = "fr", category: str = "other",
                         subscription_id: str = "", priority: str = "",
@@ -101,25 +147,9 @@ async def create_ticket(customer_id: str, subject: str, description: str,
         category, subscription_id or None, priority or None,
     )
 
-    confirmation_sent = False
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.post(
-                f"{NOTIFICATION_SERVICE_URL}/notify",
-                json={
-                    # Centralized resolution: the notification-service maps customer_id -> the
-                    # customer's WhatsApp/phone/email itself. We never pass a contact handle.
-                    "customer_id": customer_id,
-                    "channel": "whatsapp",
-                    "template": "ticket_created",
-                    "language": language,
-                    "params": {"ticket_id": ticket.ticket_id},
-                },
-                headers=_internal_headers(),
-            )
-            confirmation_sent = resp.status_code == 200 and resp.json().get("sent", False)
-    except httpx.HTTPError:
-        confirmation_sent = False
+    confirmation_sent = await _notify(
+        customer_id, "ticket_created", {"ticket_id": ticket.ticket_id}, language
+    )
 
     return {
         "ticket_id": ticket.ticket_id,
@@ -160,6 +190,10 @@ async def update_ticket(ticket_id: str, subject: str = "", description: str = ""
         mirror.mirror_update, ticket_id, subject or None, category or None,
         priority or None, (ticket.status if ticket else status) or None,
     )
+    # A ticket the customer opened has changed. Whether an agent edited it on a
+    # call or a supervisor moved it in the console, the person waiting on it is
+    # the last one who should find out by asking.
+    await _notify(await _customer_of(ticket_id), "ticket_updated", {"ticket_id": ticket_id})
     if ticket is None:
         mirrored = await asyncio.to_thread(mirror.read_status, ticket_id)
         if mirrored is not None:
@@ -171,8 +205,13 @@ async def update_ticket(ticket_id: str, subject: str = "", description: str = ""
 
 async def resolve_ticket(ticket_id: str, resolution: str) -> dict:
     """Resolve a ticket when the issue is solved during the call (GLPI status=5 + mirror)."""
+    customer_id = await _customer_of(ticket_id)
     ticket = await asyncio.to_thread(_glpi().resolve, ticket_id, resolution)
     await asyncio.to_thread(mirror.mirror_set_status, ticket_id, "resolved")
+    # Read BEFORE the write, told AFTER it: the customer is only notified once the
+    # status really moved, and the lookup still works for a ticket the mirror is
+    # about to stop describing as open.
+    await _notify(customer_id, "ticket_resolved", {"ticket_id": ticket_id})
     if ticket is None:
         mirrored = await asyncio.to_thread(mirror.read_status, ticket_id)
         if mirrored is not None:
@@ -183,8 +222,10 @@ async def resolve_ticket(ticket_id: str, resolution: str) -> dict:
 
 async def close_ticket(ticket_id: str) -> dict:
     """Close a ticket (GLPI status=6 + mirror)."""
+    customer_id = await _customer_of(ticket_id)
     ticket = await asyncio.to_thread(_glpi().close, ticket_id)
     await asyncio.to_thread(mirror.mirror_set_status, ticket_id, "closed")
+    await _notify(customer_id, "ticket_closed", {"ticket_id": ticket_id})
     if ticket is None:
         mirrored = await asyncio.to_thread(mirror.read_status, ticket_id)
         if mirrored is not None:
@@ -195,8 +236,13 @@ async def close_ticket(ticket_id: str) -> dict:
 
 async def delete_ticket(ticket_id: str) -> dict:
     """Delete a ticket from GLPI and the mirror (used to withdraw a mistaken ticket)."""
+    # Resolved before the delete for the same reason as resolve/close: afterwards
+    # there is no mirror row left to ask who this belonged to.
+    customer_id = await _customer_of(ticket_id)
     deleted = await asyncio.to_thread(_glpi().delete, ticket_id)
     mirror_deleted = await asyncio.to_thread(mirror.mirror_delete, ticket_id)
+    if deleted or mirror_deleted:
+        await _notify(customer_id, "ticket_withdrawn", {"ticket_id": ticket_id})
     return {"deleted": bool(deleted or mirror_deleted), "ticket_id": ticket_id}
 
 

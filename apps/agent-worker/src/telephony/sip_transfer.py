@@ -107,6 +107,7 @@ async def _offer_callback(context: RunContext, reason: str) -> dict:
         }
 
     customer = getattr(user_data, "customer_context", None)
+    booking = getattr(user_data, "callback_booking", {}) or {}
     dossier = {
         "customer_id": getattr(customer, "customer_id", "") or "",
         "msisdn": getattr(customer, "msisdn", "") or "",
@@ -114,12 +115,27 @@ async def _offer_callback(context: RunContext, reason: str) -> dict:
         "reason": reason,
         "skill_tag": getattr(user_data, "current_persona_skill_tag", "general"),
         "language": _language(user_data),
+        # From the booking the queue just made: reserve() assigns a named advisor
+        # and a real time, and both belong in the two messages that go out next.
+        "advisor": booking.get("assigned_advisor_name") or "",
+        "when": booking.get("spoken_when") or booking.get("preferred_window") or "",
     }
     notified = await _notify_on_call_advisors(context, dossier)
+
+    # The CUSTOMER's copy. Every other party to this escalation ends up with a
+    # durable record -- the advisor gets the dossier, the queue gets a row, the
+    # console gets both -- and the only person who does not is the one who asked
+    # for a human. Everything they were told was spoken, on a call that is about
+    # to end, in the conversation where they were already frustrated enough to
+    # ask for a person. Sent on every channel they can be reached on, because
+    # this is a commitment and it should exist wherever they go looking for it.
+    written = await _confirm_escalation_to_customer(dossier)
+
     return {
         "outcome": "callback_scheduled",
         "reason": reason,
         "advisors_notified": notified,
+        "written_confirmation": written,
         "message": (
             "A callback is scheduled and an advisor has been notified."
             if notified
@@ -127,6 +143,51 @@ async def _offer_callback(context: RunContext, reason: str) -> dict:
                  "specific time, and say the request has been registered."
         ),
     }
+
+
+async def _confirm_escalation_to_customer(dossier: dict) -> list[str]:
+    """Tell the caller in writing that a human has their request. Never raises.
+
+    A confirmation that fails must not turn a successful escalation into a failed
+    one: the callback is booked and the advisor is notified either way, and the
+    caller has already been told out loud.
+    """
+    from clients.notification_client import get_notification_client
+
+    customer_id = dossier.get("customer_id") or ""
+    if not customer_id:
+        logger.warning("escalation confirmed to nobody: the session carries no customer id")
+        return []
+
+    # Name the advisor and the time when the booking gave us both. The vaguer
+    # template is not a lesser version of this one, it is the honest version for
+    # the case where the queue could not confirm either -- promising "Sonia will
+    # call you Tuesday" when nothing was actually reserved would be worse than
+    # promising nothing.
+    advisor = dossier.get("advisor")
+    when = dossier.get("when")
+    if advisor and when:
+        template = "escalation_scheduled"
+        params = {
+            "advisor": advisor,
+            "when": when,
+            "msisdn": dossier.get("msisdn") or "",
+            "reason": dossier.get("reason") or "",
+        }
+    else:
+        template = "escalation_acknowledged"
+        params = {}
+
+    try:
+        return await get_notification_client().notify_all_available(
+            customer_id,
+            template,
+            dossier.get("language") or "fr",
+            params,
+        )
+    except Exception as exc:
+        logger.warning("escalation written confirmation skipped: %s", exc)
+        return []
 
 
 async def _do_transfer(destination: AdvisorDestination) -> tuple[bool, str]:

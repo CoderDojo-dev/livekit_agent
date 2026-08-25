@@ -15,10 +15,13 @@ sender number, without reproducing the send against a live account.
 """
 from __future__ import annotations
 
+import smtplib
+
 import pytest
 from notification_service.channels import (
     ChannelUnavailable,
     SendResult,
+    SmtpEmailChannel,
     TwilioSendError,
     _delivery_status,
     _twilio_reason,
@@ -127,3 +130,106 @@ def test_an_unknown_status_is_never_optimistically_a_delivery():
 def test_a_channel_that_knows_it_delivered_says_so_by_default():
     """SMTP raises unless the relay accepted the message, so its default is honest."""
     assert SendResult("EMAIL-ABC").status == "sent"
+
+
+# --------------------------------------------------------------------------- #
+# SMTP: retry the network, never the verdict
+# --------------------------------------------------------------------------- #
+#
+# smtp.zoho.com resolves to both IPv4 and an IPv6 address behind the NAT64 prefix
+# that the container cannot route, so ~1 connection in 8 died with OSError 101.
+# Each one was a customer silently not receiving a ticket confirmation.
+
+
+def _channel(monkeypatch):
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("SMTP_USER", "u@example.test")
+    monkeypatch.setenv("SMTP_PASSWORD", "pw")
+    monkeypatch.setenv("EMAIL_FROM", "u@example.test")
+    return SmtpEmailChannel()
+
+
+class _Server:
+    def __init__(self, *a, **k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        pass
+
+    def login(self, *a):
+        pass
+
+    def send_message(self, msg):
+        pass
+
+
+def test_a_transient_network_failure_is_retried(monkeypatch):
+    calls = {"n": 0}
+
+    def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError(101, "Network is unreachable")
+        return _Server()
+
+    monkeypatch.setattr("notification_service.channels._PreferIPv4SMTP", flaky)
+    monkeypatch.setattr("notification_service.channels.time.sleep", lambda _s: None)
+
+    reference = _channel(monkeypatch)._send_sync("to@example.test", "body", "Sujet")
+    assert reference.startswith("EMAIL-")
+    assert calls["n"] == 2, "the second attempt is the whole point"
+
+
+def test_a_wrong_password_is_never_retried(monkeypatch):
+    """Retrying a permanent verdict cannot succeed and looks like abuse to a relay."""
+    calls = {"n": 0}
+
+    def refusing(*a, **k):
+        calls["n"] += 1
+        raise smtplib.SMTPAuthenticationError(535, b"Authentication Failed")
+
+    monkeypatch.setattr("notification_service.channels._PreferIPv4SMTP", refusing)
+    monkeypatch.setattr("notification_service.channels.time.sleep", lambda _s: None)
+
+    with pytest.raises(smtplib.SMTPAuthenticationError):
+        _channel(monkeypatch)._send_sync("to@example.test", "body", "Sujet")
+    assert calls["n"] == 1
+
+
+def test_a_refused_sender_is_never_retried(monkeypatch):
+    """553 "Sender is not allowed to relay" is what Zoho answers for an alias that
+    has not been registered. No number of retries registers it."""
+    calls = {"n": 0}
+
+    class _Refuses(_Server):
+        def send_message(self, msg):
+            raise smtplib.SMTPDataError(553, b"Sender is not allowed to relay emails")
+
+    def build(*a, **k):
+        calls["n"] += 1
+        return _Refuses()
+
+    monkeypatch.setattr("notification_service.channels._PreferIPv4SMTP", build)
+    monkeypatch.setattr("notification_service.channels.time.sleep", lambda _s: None)
+
+    with pytest.raises(smtplib.SMTPDataError):
+        _channel(monkeypatch)._send_sync("to@example.test", "body", "Sujet")
+    assert calls["n"] == 1
+
+
+def test_it_gives_up_after_the_budget_and_reports_the_real_error(monkeypatch):
+    def always_down(*a, **k):
+        raise OSError(101, "Network is unreachable")
+
+    monkeypatch.setattr("notification_service.channels._PreferIPv4SMTP", always_down)
+    monkeypatch.setattr("notification_service.channels.time.sleep", lambda _s: None)
+
+    with pytest.raises(OSError) as caught:
+        _channel(monkeypatch)._send_sync("to@example.test", "body", "Sujet")
+    assert "unreachable" in str(caught.value)

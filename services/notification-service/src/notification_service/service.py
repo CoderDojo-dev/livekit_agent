@@ -17,7 +17,7 @@ import os
 from notification_service.channels import ChannelUnavailable, get_channel
 from notification_service.contacts import ContactUnavailable, resolve_recipient
 from notification_service.schemas import NotifyRequest, NotifyResponse
-from notification_service.templates import render
+from notification_service.templates import render, subject
 from observability_kit import incr_notification
 
 logger = logging.getLogger(__name__)
@@ -52,10 +52,14 @@ class NotificationService:
                 return NotifyResponse(sent=False, reference="", channel=req.channel,
                                       reason=str(exc))
 
-        body = render(req.template, language or "fr", req.params)
+        # One resolved language for BOTH halves of the message: a French body under
+        # an English subject is worse than either alone. render/subject normalize it
+        # identically, so a stored "fr-FR" or "FR" can no longer split them.
+        body = render(req.template, language, req.params)
+        line = subject(req.template, language, req.params)
         try:
             channel = get_channel(req.channel)
-            result = await channel.send(recipient, body)
+            result = await channel.send(recipient, body, line)
             reference = result.reference
             # `sent` in the RESPONSE keeps its old meaning for callers - the send
             # was accepted, nothing to retry - while `status` in the LOG records
