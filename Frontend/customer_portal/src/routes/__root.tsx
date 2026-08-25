@@ -1,69 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  Outlet,
-  Link,
-  createRootRouteWithContext,
-  useRouter,
-  HeadContent,
-  Scripts,
-} from "@tanstack/react-router";
+import { Outlet, createRootRouteWithContext, HeadContent, Scripts } from "@tanstack/react-router";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
-import { Button, Card } from "@/components/portal/primitives";
-import { brand, useCopy, pageTitle } from "@/lib/copy";
+// The 404 and error screens are the ROUTER's defaults now (src/router.tsx), so
+// every route gets them and not just this one. Named here as well because a
+// root-route option still takes precedence over the default and the root is
+// where a shell-level failure lands.
+import { RouteError, RouteNotFound } from "@/components/portal/route-boundaries";
+import { brand, pageTitle } from "@/lib/copy";
 import { PREFERENCES_BOOT_SCRIPT, syncPreferences } from "@/lib/preferences";
-
-function NotFoundComponent() {
-  const copy = useCopy();
-  return (
-    <div className="flex min-h-screen items-center justify-center px-sp-8">
-      <Card className="w-full max-w-[420px] text-center">
-        <div className="t-mono-l text-ink-4">404</div>
-        <h1 className="t-title-2 mt-sp-5 text-ink-1">{copy.errors.notFoundTitle}</h1>
-        <p className="t-body mt-sp-3 text-ink-4">{copy.errors.notFoundBody}</p>
-        <div className="mt-sp-8">
-          <Link to="/">
-            <Button variant="primary">{copy.errors.goHome}</Button>
-          </Link>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
-  const copy = useCopy();
-  const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
-
-  return (
-    <div className="flex min-h-screen items-center justify-center px-sp-8">
-      <Card className="w-full max-w-[420px] text-center">
-        <h1 className="t-title-2 text-ink-1">{copy.errors.brokenTitle}</h1>
-        <p className="t-body mt-sp-3 text-ink-4">{copy.errors.brokenBody}</p>
-        <div className="mt-sp-8 flex justify-center gap-sp-4">
-          <Button
-            variant="primary"
-            onClick={() => {
-              router.invalidate();
-              reset();
-            }}
-          >
-            {copy.common.tryAgain}
-          </Button>
-          <a href="/">
-            <Button variant="quiet">{copy.errors.goHome}</Button>
-          </a>
-        </div>
-      </Card>
-    </div>
-  );
-}
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -109,8 +56,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   }),
   shellComponent: RootShell,
   component: RootComponent,
-  notFoundComponent: NotFoundComponent,
-  errorComponent: ErrorComponent,
+  notFoundComponent: RouteNotFound,
+  errorComponent: RouteError,
 });
 
 function RootShell({ children }: { children: ReactNode }) {

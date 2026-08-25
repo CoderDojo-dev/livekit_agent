@@ -281,7 +281,13 @@ CONVERSATIONS: dict[str, list[dict]] = {
 CALLBACKS: dict[str, list[dict]] = {
     "11224087": [
         {"when": _ahead(days=1, hours=3), "status": "pending", "reason": "billing",
-         "window": "En semaine, 09h00–12h00", "attempts": 0},
+         # The en dash below is deliberate. RUF001 guards against homoglyphs hiding
+         # in strings that get COMPARED; preferred_window is only ever stored and
+         # displayed (persistence.models.conversation, then the portal and admin
+         # readers) and never matched, and an en dash is the correct French
+         # character for a time range. Suppressed per line, not per file, so a
+         # homoglyph in an actual lookup key would still be caught.
+         "window": "En semaine, 09h00–12h00", "attempts": 0},  # noqa: RUF001
         {"when": _ago(days=5), "status": "completed", "reason": "technical",
          "window": "Après-midi", "attempts": 1, "note": "Cliente jointe ; paramètres APN renvoyés."},
         {"when": _ago(days=19), "status": "cancelled", "reason": "billing",
@@ -297,7 +303,7 @@ CALLBACKS: dict[str, list[dict]] = {
         {"when": _ahead(hours=4), "status": "pending", "reason": "technical",
          "window": "À tout moment aujourd'hui", "attempts": 1},
         {"when": _ago(days=12), "status": "completed", "reason": "billing",
-         "window": "En semaine, 14h00–17h00", "attempts": 1, "note": "Référence de contestation communiquée au client."},
+         "window": "En semaine, 14h00–17h00", "attempts": 1, "note": "Référence de contestation communiquée au client."},  # noqa: RUF001
     ],
 }
 

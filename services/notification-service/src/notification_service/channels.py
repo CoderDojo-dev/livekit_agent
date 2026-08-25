@@ -10,7 +10,7 @@ import os
 import smtplib
 import uuid
 from email.message import EmailMessage
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import httpx
 
@@ -24,16 +24,109 @@ class ChannelUnavailable(Exception):
     """Raised when a channel is not configured or its provider rejects the send."""
 
 
+class SendResult(NamedTuple):
+    """What a channel actually achieved, as opposed to what it hoped for.
+
+    ``status`` is the vocabulary of billing.notifications: "sent" or "queued".
+    A failure is an exception, never a SendResult.
+
+    The distinction is not pedantry. TwilioChannel used to return only a message
+    id and the service recorded "sent", because the HTTP call had returned 2xx.
+    But Twilio answers 201 Created with status "queued": that is ACCEPTANCE, and
+    delivery is decided later, asynchronously, on a result we never see. The two
+    logs disagreed in exactly the way that matters - at 22:15:44 on 23 Aug this
+    platform recorded a WhatsApp message as "sent" while Twilio's own log
+    recorded the same message failed with error 63015, recipient not joined to
+    the sandbox. Nothing arrived, and the console said it had.
+
+    So a channel now says which of the two it knows. SMTP genuinely hands the
+    message to a relay that accepted it; Twilio genuinely does not know yet.
+    """
+
+    reference: str
+    status: str = "sent"
+
+
 class NotificationChannel(Protocol):
     name: str
     configured: bool
 
-    async def send(self, to: str, body: str) -> str: ...
+    async def send(self, to: str, body: str) -> SendResult: ...
 
 
 # Twilio REST root, deliberately not an f-string: a transport that doubles braces would turn
 # a valid URL into a literal-brace string and urlparse would report an empty scheme.
 _TWILIO_API_ROOT = "https://api.twilio.com/2010-04-01/Accounts/"
+
+# Cap chosen to fit billing.notifications.failure_reason (String(200)) with room
+# for the "Twilio NNNNN: " prefix, so the reason is stored whole rather than
+# arriving pre-truncated at the database.
+_REASON_MAX_CHARS = 180
+
+
+class TwilioSendError(ChannelUnavailable):
+    """A Twilio send that failed, carrying Twilio's own error code and message.
+
+    Deliberately a ChannelUnavailable - "or its provider rejects the send" is
+    already that exception's stated meaning, and the service layer stores
+    ``str(exc)`` bare for it while wrapping anything else in a
+    ``TypeName: message`` prefix. The reason column is 200 characters; a type
+    name in front of it is 16 characters of Twilio's message thrown away.
+
+    ``resp.raise_for_status()`` was what produced the failures recorded in
+    billing.notifications as:
+
+        HTTPStatusError: Client error '400 Bad Request' for url
+        'https://api.twilio.com/.../Messages.json' For more information check:
+        https://developer.mozi[truncated]
+
+    Every one of those rows says a send failed and none of them says WHY. httpx
+    builds that message from the status line alone; Twilio puts the part that
+    matters - a numeric code such as 21608 "unverified number, trial accounts
+    cannot send to unverified numbers", or 63016 "recipient has not opted in" -
+    in the RESPONSE BODY, which raise_for_status discards. The generic half then
+    ate the 200-character column, so even the URL was cut off mid-word.
+
+    An operator reading the notification log has to be able to tell a
+    misconfigured sender number from an unverified recipient from a rate limit
+    without reproducing the send.
+    """
+
+
+def _twilio_reason(resp: httpx.Response) -> str:
+    """Twilio's error code and message, or a usable fallback. Never raises."""
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = None
+    if isinstance(payload, dict) and (payload.get("code") or payload.get("message")):
+        code = payload.get("code")
+        message = str(payload.get("message") or "").strip()
+        label = f"Twilio {code}" if code else "Twilio"
+        return f"{label}: {message}"[:_REASON_MAX_CHARS]
+    # No JSON body: keep the status and whatever text there was, not the URL.
+    text = " ".join((resp.text or "").split())
+    return f"Twilio HTTP {resp.status_code}: {text}"[:_REASON_MAX_CHARS]
+
+
+# Twilio message statuses that mean "accepted, outcome not yet known". Anything
+# else from a create call is either already terminal or unknown to us, and an
+# unknown status must not be optimistically read as a delivery.
+_ACCEPTED_STATUSES = frozenset({"queued", "accepted", "scheduled", "sending"})
+_DELIVERED_STATUSES = frozenset({"sent", "delivered"})
+
+
+def _delivery_status(twilio_status: object) -> str:
+    """Map Twilio's message status onto the billing.notifications vocabulary."""
+    value = str(twilio_status or "").strip().lower()
+    if value in _DELIVERED_STATUSES:
+        return "sent"
+    if value in _ACCEPTED_STATUSES:
+        return "queued"
+    # An unrecognised status is not a delivery. Saying "queued" leaves the row
+    # honest and visible; saying "sent" would bury it among the successes.
+    logger.warning("unmapped Twilio message status %r; recording as queued", twilio_status)
+    return "queued"
 
 
 def _messages_url(sid: str) -> str:
@@ -69,7 +162,7 @@ class TwilioChannel:
             clean = clean[len("whatsapp:"):]
         return f"{prefix}{clean}"
 
-    async def send(self, to: str, body: str) -> str:
+    async def send(self, to: str, body: str) -> SendResult:
         prefix = "whatsapp:" if self.name == "whatsapp" else ""
         url = _messages_url(self._sid)
         async with httpx.AsyncClient(timeout=8.0) as client:
@@ -78,8 +171,15 @@ class TwilioChannel:
                 data={"From": self._address(self._from, prefix),
                       "To": self._address(to, prefix), "Body": body},
             )
-            resp.raise_for_status()
-            return resp.json().get("sid", "")
+            if resp.is_error:
+                raise TwilioSendError(_twilio_reason(resp))
+            payload = resp.json()
+            # Twilio's own word for what just happened, not our assumption about
+            # it. A create call answers "queued"/"accepted"; "sent"/"delivered"
+            # only ever arrive later, on a status callback this platform does not
+            # yet receive. Recording acceptance AS acceptance is what stops the
+            # console reporting a delivery that never happened.
+            return SendResult(payload.get("sid", ""), _delivery_status(payload.get("status")))
 
 
 class SmtpEmailChannel:
@@ -111,8 +211,10 @@ class SmtpEmailChannel:
             server.send_message(message)
         return f"EMAIL-{uuid.uuid4().hex[:10].upper()}"
 
-    async def send(self, to: str, body: str) -> str:
-        return await asyncio.to_thread(self._send_sync, to, body)
+    async def send(self, to: str, body: str) -> SendResult:
+        # "sent" is honest here: smtplib raises unless the relay ACCEPTED the
+        # message for delivery, which is the whole of what this process can know.
+        return SendResult(await asyncio.to_thread(self._send_sync, to, body))
 
 
 # ---------------- configuration / factory ----------------

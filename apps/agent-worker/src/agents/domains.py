@@ -85,3 +85,27 @@ DOMAIN_BY_ROUTE_TOOL: Mapping[str, Domain] = MappingProxyType(
 )
 ROUTE_TOOL_NAMES: frozenset[str] = frozenset(domain.route_tool for domain in DOMAINS)
 SUPPORTED_LANGUAGES: frozenset[str] = frozenset({"fr", "ar", "en"})
+
+
+# --------------------------------------------------------------------------- #
+# Persona -> advisor skill
+# --------------------------------------------------------------------------- #
+
+#: The advisor skill a persona's work belongs to. Read by the escalation path (which
+#: advisor should take this caller) and by the callback path (whose availability
+#: should be offered). Declared here, beside the domains it mirrors, so the two
+#: can never answer differently for the same persona.
+GENERAL_SKILL_TAG = "general"
+
+PERSONA_SKILL_TAGS: Mapping[str, str] = MappingProxyType(
+    {
+        "BillingAgent": "billing",
+        "TechnicalAgent": "technical",
+        "AccountServicesAgent": "account",
+    }
+)
+
+
+def skill_tag_for_persona(persona_name: str | None) -> str:
+    """Advisor skill for a persona class name; ``general`` for triage, manager and unknowns."""
+    return PERSONA_SKILL_TAGS.get(persona_name or "", GENERAL_SKILL_TAG)

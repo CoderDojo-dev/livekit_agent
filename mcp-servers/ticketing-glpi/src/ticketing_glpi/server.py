@@ -17,11 +17,15 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from ticketing_glpi.adapters import mirror
-# Reuse the tools module's cached accessor rather than building a second client: it memoises the
-# LiveGlpiClient, so the internal route and the MCP tools share one connection-configured client
-# and cannot drift apart in credentials or construction.
-from ticketing_glpi.tools.glpi_ticket_ops import _glpi
+
+# `_glpi` is the tools module's cached accessor, imported rather than replaced by a
+# second client of our own: it memoises the LiveGlpiClient, so the internal admin
+# route below and the MCP tools share one connection-configured client and cannot
+# drift apart in credentials or construction. It sits in this import rather than a
+# separate one because splitting the same module across two statements — with this
+# comment wedged between them — is what left the block permanently unsorted.
 from ticketing_glpi.tools.glpi_ticket_ops import (
+    _glpi,
     close_ticket,
     create_ticket,
     delete_ticket,

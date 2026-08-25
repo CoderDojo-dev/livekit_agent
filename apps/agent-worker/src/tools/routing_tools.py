@@ -1,7 +1,11 @@
-"""Interruption-safe specialist handoffs from Triage.
+"""Interruption-safe specialist handoffs.
 
 A LiveKit handoff must return the next Agent itself. Returning a tuple is treated
 as ordinary tool data and can leave the tool-response speech lifecycle stuck.
+
+The return type is ``Agent | str`` because the loop guard in tools.voice_flow may
+REFUSE a handoff, in which case the tool returns an instruction for the model
+instead of a persona and the current agent keeps the floor.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ def _resolve_language(context: RunContext) -> str:
 
 
 @function_tool()
-async def route_to_billing(context: RunContext) -> Agent:
+async def route_to_billing(context: RunContext) -> Agent | str:
     """Hand off to the billing specialist while preserving conversation history."""
     from agents.billing_agent import BillingAgent
 
@@ -44,7 +48,7 @@ async def route_to_billing(context: RunContext) -> Agent:
 
 
 @function_tool()
-async def route_to_technical(context: RunContext) -> Agent:
+async def route_to_technical(context: RunContext) -> Agent | str:
     """Hand off to the technical specialist while preserving conversation history."""
     from agents.technical_agent import TechnicalAgent
 
@@ -54,7 +58,7 @@ async def route_to_technical(context: RunContext) -> Agent:
 
 
 @function_tool()
-async def route_to_account_services(context: RunContext) -> Agent:
+async def route_to_account_services(context: RunContext) -> Agent | str:
     """Hand off account, plan, phone-line, recharge, and roaming requests."""
     from agents.account_services_agent import AccountServicesAgent
 

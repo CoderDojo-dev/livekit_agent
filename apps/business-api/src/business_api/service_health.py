@@ -134,57 +134,91 @@ def configured_targets(raw: str | None = None) -> tuple[list[HealthTarget], list
     seen_ids: set[str] = set()
 
     for index, item in enumerate(items):
-        if not isinstance(item, dict):
-            invalid.append(_unknown_row(f"target-{index + 1}", f"target-{index + 1}", "unknown", True))
+        target, invalid_row = _parse_target(item, index)
+        if target is None:
+            invalid.append(invalid_row)  # type: ignore[arg-type]
             continue
+        # Dedupe lives HERE, not in the parser: it is the only rule that depends
+        # on the entries already accepted, and threading that state through a
+        # per-entry parser is what would put a loop variable back into scope.
+        if target.id in seen_ids:
+            invalid.append(_unknown_row(target.id, target.name, target.domain, target.required))
+            continue
+        seen_ids.add(target.id)
+        targets.append(target)
 
-        target_id = item.get("id")
-        name = item.get("name")
-        domain = item.get("domain")
-        probe_kind = item.get("probe_kind")
-        required = bool(item.get("required", True))
-        origin = item.get("origin")
-        path = item.get("path")
+    return targets, invalid
 
-        entry_id = str(target_id) if isinstance(target_id, str) and target_id.strip() else f"target-{index + 1}"
-        row_name = str(name) if isinstance(name, str) and name.strip() else entry_id
-        row_domain = str(domain) if isinstance(domain, str) and domain.strip() else "unknown"
+
+def _parse_target(item: Any, index: int) -> tuple[HealthTarget | None, dict[str, Any] | None]:
+    """Validate ONE registry entry: ``(target, None)`` or ``(None, sanitized row)``.
+
+    This is a free function rather than the body of the loop in
+    ``configured_targets`` because the loop body used to define a closure over
+    its own loop variables:
 
         def invalid_entry() -> dict[str, Any]:
             return _unknown_row(entry_id, row_name, row_domain, required)
 
-        if not isinstance(probe_kind, str) or probe_kind not in _ALLOWED_PROBE_KINDS:
-            invalid.append(invalid_entry())
-            continue
-        if entry_id in seen_ids:
-            invalid.append(invalid_entry())
-            continue
-        if probe_kind in {"liveness", "readiness"}:
-            if not isinstance(origin, str) or not _valid_origin(origin) or path != _PERMITTED_PATH:
-                invalid.append(invalid_entry())
-                continue
-        else:
-            if origin is not None and (not isinstance(origin, str) or not _valid_origin(origin)):
-                invalid.append(invalid_entry())
-                continue
-            if path is not None and path != _PERMITTED_PATH:
-                invalid.append(invalid_entry())
-                continue
+    Python closures capture the VARIABLE, not its value, so that helper read
+    whatever the loop had most recently assigned. It happened to be correct,
+    because every call site invoked it inside the same iteration that defined
+    it - but nothing in the code said so, and the first time somebody collected
+    those callables to run later, or moved a probe off the synchronous path,
+    every invalid entry in the registry would have been reported under the
+    LAST entry's id, name and domain. A misconfigured target silently attributed
+    to the wrong service is the worst possible failure for a health registry: it
+    sends an operator to the wrong service.
 
-        seen_ids.add(entry_id)
-        targets.append(
-            HealthTarget(
-                id=entry_id,
-                name=row_name,
-                domain=row_domain,
-                probe_kind=probe_kind,
-                required=required,
-                origin=origin if isinstance(origin, str) else None,
-                path=path if isinstance(path, str) else None,
-            )
-        )
+    With one entry per call there is no loop and no shared variable to capture,
+    so the trap cannot be reintroduced. Behaviour is unchanged, including the
+    sanitized-row contract: the origin is never echoed on any error path.
+    """
+    if not isinstance(item, dict):
+        fallback = f"target-{index + 1}"
+        return None, _unknown_row(fallback, fallback, "unknown", True)
 
-    return targets, invalid
+    target_id = item.get("id")
+    name = item.get("name")
+    domain = item.get("domain")
+    probe_kind = item.get("probe_kind")
+    required = bool(item.get("required", True))
+    origin = item.get("origin")
+    path = item.get("path")
+
+    entry_id = str(target_id) if isinstance(target_id, str) and target_id.strip() else f"target-{index + 1}"
+    row_name = str(name) if isinstance(name, str) and name.strip() else entry_id
+    row_domain = str(domain) if isinstance(domain, str) and domain.strip() else "unknown"
+    rejected = (None, _unknown_row(entry_id, row_name, row_domain, required))
+
+    if not isinstance(probe_kind, str) or probe_kind not in _ALLOWED_PROBE_KINDS:
+        return rejected
+    if probe_kind in {"liveness", "readiness"}:
+        # A probe that will be dialled MUST carry an allow-listed origin and the
+        # one permitted path; there is nothing to fall back to.
+        if not isinstance(origin, str) or not _valid_origin(origin) or path != _PERMITTED_PATH:
+            return rejected
+    else:
+        # Not dialled, so origin and path are optional - but if present they are
+        # held to the same allow-list, or a forbidden origin could be smuggled in
+        # under a probe kind nobody checks.
+        if origin is not None and (not isinstance(origin, str) or not _valid_origin(origin)):
+            return rejected
+        if path is not None and path != _PERMITTED_PATH:
+            return rejected
+
+    return (
+        HealthTarget(
+            id=entry_id,
+            name=row_name,
+            domain=row_domain,
+            probe_kind=probe_kind,
+            required=required,
+            origin=origin if isinstance(origin, str) else None,
+            path=path if isinstance(path, str) else None,
+        ),
+        None,
+    )
 
 
 def _parse_payload(body: bytes) -> dict[str, Any] | None:

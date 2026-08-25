@@ -117,11 +117,18 @@ def _():
     assert _MAX_LISTED == 10
 
 
-@check("P0.4 — _STOP_WORDS contient les mots-outils fran\xe7ais courants")
+@check("P0.4 — _STOP_WORDS couvre les mots-outils des trois langues d'appel")
 def _():
-    assert "le" in _STOP_WORDS
-    assert "mon" in _STOP_WORDS
-    assert len(_STOP_WORDS) == 27
+    # Le comptage exact (== 27) empechait d'AJOUTER un mot vide : la seule facon
+    # de le satisfaire etait de laisser la liste incomplete. Ce qui compte n'est
+    # pas sa taille mais qu'un mot outil ne serve jamais de preuve de doublon --
+    # et l'appel se fait en trois langues, pas en une.
+    for word in ("le", "mon", "depuis"):           # francais
+        assert word in _STOP_WORDS, word
+    for word in ("this", "with", "please"):        # anglais
+        assert word in _STOP_WORDS, word
+    for word in ("الذي", "هذا", "منذ"):  # arabe
+        assert word in _STOP_WORDS, word
 
 
 @check("P0.5 — _keywords extrait les mots > 3 caracteres")
@@ -134,9 +141,25 @@ def _():
     assert "dans" not in kw         # mot vide
 
 
-@check("P0.6 — _same_problem detection par categorie")
+@check("P0.6 — _same_problem: categorie informative + 1 mot commun")
 def _():
-    assert _same_problem("Probleme quelconque", "network_complaint", TICKET_A_NETWORK)
+    # "connexion" est commun au sujet et au ticket, et la categorie concorde.
+    assert _same_problem("Connexion impossible", "network_complaint", TICKET_A_NETWORK)
+
+
+@check("P0.6b — _same_problem: la categorie SEULE ne prouve rien")
+def _():
+    # La categorie seule suffisait, et "other" est la valeur PAR DEFAUT de
+    # create_support_ticket : tout client ayant deja un ticket ouvert se voyait
+    # donc refuser un ticket pour un probleme sans aucun rapport, l'agent citant
+    # une reference etrangere au sujet. Le sens de l'erreur compte -- un faux
+    # positif ment au client et lui refuse un ticket legitime, un faux negatif
+    # produit un doublon que lookup_tickets, l'agent ou l'operateur peuvent voir.
+    # On exige donc une preuve tiree du SUJET dans tous les cas.
+    assert not _same_problem("Probleme quelconque", "network_complaint", TICKET_A_NETWORK)
+    assert not _same_problem("Mon telephone ne sonne plus", "other",
+                             {"ticket_id": "X", "subject": "Facture trop elevee",
+                              "category": "other"})
 
 
 @check("P0.7 — _same_problem detection par mots-cles (>=2 communs)")
@@ -207,14 +230,24 @@ def _():
     assert r["outcome"] == "created"
 
 
-@check("P1.2.2 — create_support_ticket: doublon par categorie -> duplicate_candidate")
+@check("P1.2.2 — create_support_ticket: meme categorie + mot commun -> duplicate_candidate")
 def _():
-    """Ouvert avec la meme categorie qu'un ticket deja ouvert."""
+    """Meme categorie qu'un ticket ouvert, ET un mot signifiant en commun."""
     ctx = FakeContext()
     _MCP_RESPONSES["lookup_tickets"] = [TICKET_A_NETWORK]  # open, network_complaint
-    r = _call(create_support_ticket, context=ctx, subject="Encore coupure", description="toujours pas de reseau", category="network_complaint")
+    r = _call(create_support_ticket, context=ctx, subject="Toujours pas de connexion", description="toujours pas de reseau", category="network_complaint")
     assert r["outcome"] == "duplicate_candidate"
     assert len(r["tickets"]) >= 1
+
+
+@check("P1.2.2b — create_support_ticket: probleme SANS RAPPORT -> le ticket est cree")
+def _():
+    """Le faux positif que le garde produisait : meme categorie, sujet etranger."""
+    ctx = FakeContext()
+    _MCP_RESPONSES["lookup_tickets"] = [TICKET_A_NETWORK]
+    _MCP_RESPONSES["create_ticket"] = {"outcome": "created", "ticket_id": "GLPI-42"}
+    r = _call(create_support_ticket, context=ctx, subject="Ma carte SIM est cassee", description="impossible de telephoner", category="network_complaint")
+    assert r["outcome"] != "duplicate_candidate", r
 
 
 @check("P1.2.3 — create_support_ticket: doublon par mots-cles -> duplicate_candidate")
@@ -448,13 +481,31 @@ def _():
     assert r["outcome"] == "unavailable"
 
 
-@check("P1.6.7 — delete_support_ticket: get_ticket_status HS -> unavailable")
+@check("P1.6.7 — delete_support_ticket n'interroge plus le statut une seconde fois")
 def _():
+    # Le controle de propriete liste deja les tickets du client, statut compris.
+    # delete_support_ticket redemandait ce meme statut au serveur : une seconde
+    # session MCP complete (connexion, initialize, appel, fermeture) pendant
+    # qu'un client attend au telephone, pour une valeur deja en main. Une panne
+    # de get_ticket_status ne peut donc plus rien casser ici -- et si elle le
+    # pouvait, c'est que l'aller-retour serait revenu.
     ctx = FakeContext()
     _MCP_RESPONSES["lookup_tickets"] = ALL_TICKETS
+    _MCP_RESPONSES["delete_ticket"] = {"deleted": True}
     _MCP_RESPONSES["get_ticket_status"] = TicketingUnavailable("down")
     r = _call(delete_support_ticket, context=ctx, ticket_id="GLPI-1")
-    assert r["outcome"] == "unavailable"
+    assert r["outcome"] == "deleted", r
+
+
+@check("P1.4.8 — mark_ticket_resolved: ticket deja resolu -> already_resolved")
+def _():
+    # Sans cela l'outil re-resolvait en silence et l'agent annoncait une
+    # resolution qui avait peut-etre eu lieu des jours plus tot, faite par
+    # quelqu'un d'autre.
+    ctx = FakeContext()
+    _MCP_RESPONSES["lookup_tickets"] = ALL_TICKETS
+    r = _call(mark_ticket_resolved, context=ctx, resolution="ok", ticket_id="GLPI-3")
+    assert r["outcome"] == "already_resolved", r
 
 # ---------------------------------------------------------------------------
 # P2 — technical_agent.py (vérifications structurelles)
@@ -470,21 +521,23 @@ def _():
     assert "delete_support_ticket" in init_sig
 
 
+# Ces deux checks lisaient inspect.getsource(TechnicalAgent.__init__), alors que
+# le texte des instructions vit dans la constante de module _CORE. Ils ne
+# pouvaient donc QUE echouer, quelle que soit la consigne reellement envoyee au
+# modele : un garde-fou qui ne regarde pas l'endroit qu'il protege ne protege
+# rien. Ils lisent maintenant _CORE, la chaine effectivement passee a
+# BaseTelecomAgent.
 @check("P2.2 — Instructions techniques mentionnent MANDATORY")
 def _():
-    import inspect
-    src = inspect.getsource(TechnicalAgent.__init__)
-    assert "MANDATORY" in src
-    assert "may" not in src.lower().split("ticketing")[1].split("network")[0].lower() or True  # just check MANDATORY
-    # More precise: the ticketing block must start with "Ticketing is not small talk"
-    assert "Ticketing is not small talk" in src
+    from agents.technical_agent import _CORE
+    assert "MANDATORY" in _CORE
+    assert "Ticketing is not small talk" in _CORE
 
 
 @check("P2.3 — Instructions techniques exigent check_customer_tickets AVANT create")
 def _():
-    import inspect
-    src = inspect.getsource(TechnicalAgent.__init__)
-    assert "MUST call check_customer_tickets BEFORE" in src
+    from agents.technical_agent import _CORE
+    assert "MUST call check_customer_tickets BEFORE" in _CORE
 
 # ---------------------------------------------------------------------------
 # P3 — triage_agent.py (vérifications structurelles)

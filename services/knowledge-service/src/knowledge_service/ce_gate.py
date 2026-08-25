@@ -35,7 +35,26 @@ def ce_threshold() -> float:
 
 
 def ce_max_candidates() -> int:
-    return max(1, int(os.getenv("KNOWLEDGE_CE_MAX_CANDIDATES", "12")))
+    """Width of the RRF fusion AND of the cross-encoder's candidate pool.
+
+    These are the same number on purpose - the gate can only judge what fusion
+    hands it - and that is exactly why a small value is dangerous. Reciprocal-rank
+    fusion REORDERS the survivors, so at width 3 the genuinely correct passage was
+    routinely pushed out of the pool before the cross-encoder ever scored it, and
+    the gate returned its verdict on the wrong three passages. Measured on the live
+    26-document corpus with scripts/knowledge_score_probe.py:
+
+        width | true positives found | noise admitted | median latency
+            3 |        7/10          |      1/8       |    294 ms
+            8 |        9/10          |      1/8       |    513 ms
+           10 |       10/10          |      1/8       |    643 ms
+           12 |       10/10          |      1/8       |    684 ms
+
+    Noise admitted is flat across every width, so widening buys recall at no cost
+    in precision; the only price is latency, and 10 is the knee. Re-run the probe
+    after re-ingesting the corpus - the knee moves with corpus size.
+    """
+    return max(1, int(os.getenv("KNOWLEDGE_CE_MAX_CANDIDATES", "10")))
 
 
 class SmallCrossEncoderGate:

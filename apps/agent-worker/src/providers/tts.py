@@ -42,6 +42,9 @@ logger = logging.getLogger(__name__)
 _QUALITY_ORDER = ("elevenlabs", "cartesia", "inworld", "smallestai")
 _DEFAULT_PRIMARY = "cartesia"
 
+# Where build_tts stashes the providers it wrapped, so release() can close them.
+_CHILDREN_ATTR = "_telecom_tts_children"
+
 
 def build_tts(
     preset: dict[str, str],
@@ -130,7 +133,39 @@ def build_tts(
         )
 
     logger.info("tts providers configured: %s (primary demandé=%s)", active, primary)
-    return tts_module.FallbackAdapter(providers)
+    adapter = tts_module.FallbackAdapter(providers)
+    # FallbackAdapter.aclose() cancels its own recovery tasks and detaches its
+    # metric listeners, but it does NOT close the adapters underneath it - those
+    # belong to whoever built them, which is this function. Keeping the list on
+    # the adapter is what lets providers.tts.release() shut the whole chain down
+    # in one call, instead of leaving a provider's websocket pool and its retry
+    # loop alive for the rest of the process.
+    adapter.__dict__[_CHILDREN_ATTR] = tuple(providers)
+    return adapter
+
+
+async def release(tts_chain) -> None:
+    """Close a TTS chain and everything under it. Never raises.
+
+    A persona builds its own chain in its constructor, so a call that visits
+    Triage, Billing and Technical builds three - and before this existed, none of
+    them were ever closed. Every leaked chain keeps a provider connection pool
+    open and, when a synthesis has failed, a FallbackAdapter recovery task that
+    goes on probing the provider for the life of the worker. On a deployment
+    where the fallback list has one usable provider, those retry loops all target
+    the same endpoint, which is how a stalled voice turn stays stalled.
+    """
+    if tts_chain is None:
+        return
+    children = getattr(tts_chain, _CHILDREN_ATTR, ())
+    for closeable in (tts_chain, *children):
+        aclose = getattr(closeable, "aclose", None)
+        if not callable(aclose):
+            continue
+        try:
+            await aclose()
+        except Exception as exc:  # a cleanup failure must never reach the caller
+            logger.debug("tts release skipped for %s: %s", type(closeable).__name__, exc)
 
 
 # --- Voix par agent (persona) -------------------------------------------------

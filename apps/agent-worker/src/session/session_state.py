@@ -61,6 +61,14 @@ class SessionUserData:
     caller_turn_index: int = 0
     handoff_count: int = 0
     last_handoff_turn: int = 0
+    # Personas visited, in order, entry persona first. tools.voice_flow reads
+    # trail[-2] to know which department the caller was handed over FROM, which
+    # is the only way to tell a legitimate second routing apart from an
+    # immediate bounce back to where they just came from.
+    agent_trail: list[str] = field(default_factory=list)
+    # Value of caller_turn_index when the current persona took over. The caller
+    # must spend real turns with it before it may hand them back.
+    turn_entered_current_agent: int = 0
 
     # --- conversation persistence (P3) ---
     conversation_writer: object | None = None

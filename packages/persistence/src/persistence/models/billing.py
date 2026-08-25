@@ -300,6 +300,10 @@ class Notification(UUIDPrimaryKey, Base):
     template_code: Mapped[str | None] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'sent'"))
     failure_reason: Mapped[str | None] = mapped_column(String(200))
+    # The provider's own id for this message (a Twilio SID, an SMTP message id).
+    # It is what lets a "queued" row be resolved to its real outcome later without
+    # Twilio needing to reach back in: the reconciler asks, rather than being told.
+    provider_reference: Mapped[str | None] = mapped_column(String(64))
     sent_at: Mapped[datetime.datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

@@ -221,6 +221,15 @@ class QdrantE5Retriever:
 
         from knowledge_service.embeddings import get_sparse_embedder, hybrid_enabled
         from knowledge_service.qdrant_store import DENSE_VECTOR_NAME, SPARSE_VECTOR_NAME
+        from knowledge_service.query_repair import repair
+
+        # The query is what the speech recogniser HEARD, not what the caller said,
+        # and one mangled domain word ("rooming", "quatre g", "u s s d") removes
+        # the anchor both the embedding and BM25 depend on. repair() only ever
+        # APPENDS canonical spellings, so a clean transcript is passed through
+        # untouched and a mangled one cannot be made worse. Applied once, here, so
+        # the dense and sparse stages search the same text.
+        query = repair(query)
 
         # French-only by default: cross-lingual noise cannot leak in.
         filters = {**(filters or {})}

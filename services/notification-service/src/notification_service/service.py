@@ -55,10 +55,16 @@ class NotificationService:
         body = render(req.template, language or "fr", req.params)
         try:
             channel = get_channel(req.channel)
-            reference = await channel.send(recipient, body)
+            result = await channel.send(recipient, body)
+            reference = result.reference
+            # `sent` in the RESPONSE keeps its old meaning for callers - the send
+            # was accepted, nothing to retry - while `status` in the LOG records
+            # what the provider actually confirmed. A Twilio create call is an
+            # acceptance, not a delivery, and recording it as "sent" is how the
+            # console came to show delivered messages that Twilio had rejected.
             sent = True
             reason = ""
-            status = "sent"
+            status = result.status
         except ChannelUnavailable as exc:
             reference = ""
             sent = False
@@ -91,7 +97,7 @@ class NotificationService:
             )
             return
         try:
-            self._persist(req, status, reason)
+            self._persist(req, status, reason, reference)
         except Exception:
             logger.exception(
                 "notification log write FAILED [%s/%s] status=%s customer=%s",
@@ -99,7 +105,7 @@ class NotificationService:
             )
 
     @staticmethod
-    def _persist(req: NotifyRequest, status: str, reason: str = "") -> None:
+    def _persist(req: NotifyRequest, status: str, reason: str = "", reference: str = "") -> None:
         from persistence.engine import session_scope
         from persistence.models.billing import Notification
         from persistence.util import to_uuid
@@ -111,6 +117,10 @@ class NotificationService:
                 template_code=req.template,
                 status=status,
                 failure_reason=(reason[:200] or None) if status == "failed" else None,
+                # The handle the reconciler needs to ask the provider what actually
+                # happened. Without it a "queued" row can never become anything else,
+                # because there is nothing to ask ABOUT.
+                provider_reference=(reference or None),
             ))
 
     @property

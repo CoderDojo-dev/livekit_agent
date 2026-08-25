@@ -9,7 +9,14 @@ venv/
 .mypy_cache/
 
 # Env / secrets
+# `.env` alone matches ONE filename. Every neighbour of it -- .env.bak, .env.local,
+# .env.prod, the copy someone makes before editing -- holds the same live secrets and
+# was committable. Ignore the whole family, then un-ignore the two files that are
+# meant to be tracked and contain no secrets.
 .env
+.env.*
+!.env.example
+!.env.*.example
 *.local
 
 # Node

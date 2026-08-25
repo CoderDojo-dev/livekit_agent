@@ -15,7 +15,7 @@ import logging
 import os
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +209,75 @@ def read_status(glpi_ticket_id: str) -> dict | None:
     except Exception as exc:
         logger.warning("ticket mirror read failed (%s): %s", glpi_ticket_id, exc)
         return None
+
+
+def is_stale_for_customer(customer_id: str, ttl_seconds: float) -> bool:
+    """Has this customer's mirrored view aged past ``ttl_seconds`` since its last reconcile?
+
+    ``last_synced_at`` has been written on every mirror update since the table
+    existed, and nothing has ever READ it to decide anything. That is why a ticket
+    a technician resolved in the GLPI console stayed "open" to the agent and to the
+    portal indefinitely: lookup_tickets only reconciled when the mirror was EMPTY,
+    so the one case that needed refreshing - a mirror that already had rows, with a
+    stale status in them - was the one case that never got it.
+
+    The OLDEST row decides. A customer with one ticket synced a second ago and
+    another untouched for a week has a stale view, and taking the newest row would
+    hide exactly that.
+
+    Returns False when the mirror is disabled, unreadable, or empty: "stale" must
+    mean "we have rows and they are old", never "we could not tell". An empty
+    mirror is already handled by the cold-start path in lookup_tickets, and a
+    database that is down must not trigger a GLPI storm on every lookup.
+    """
+    if not _enabled():
+        return False
+    from persistence.engine import session_scope
+    from persistence.models.ticketing import Ticket
+    from persistence.util import to_uuid
+
+    cid = to_uuid(customer_id)
+    if cid is None:
+        return False
+    try:
+        with session_scope() as session:
+            oldest = session.scalar(
+                select(func.min(Ticket.last_synced_at)).where(Ticket.customer_id == cid)
+            )
+    except Exception as exc:
+        logger.warning("ticket mirror staleness check failed (%s): %s", customer_id, exc)
+        return False
+
+    if oldest is None:
+        return False
+    if oldest.tzinfo is None:
+        oldest = oldest.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - oldest).total_seconds() > ttl_seconds
+
+
+def touch_customer(customer_id: str) -> None:
+    """Mark this customer's mirrored rows as reconciled just now.
+
+    Called after a reconciliation pass that found nothing to change. Without it a
+    customer whose GLPI tickets are simply not moving stays permanently "stale"
+    and pays a GLPI round trip on every single lookup, because upsert_from_glpi
+    only bumps last_synced_at on rows it actually touched.
+    """
+    if not _enabled():
+        return
+    from persistence.engine import session_scope
+    from persistence.models.ticketing import Ticket
+    from persistence.util import to_uuid
+
+    cid = to_uuid(customer_id)
+    if cid is None:
+        return
+    try:
+        with session_scope() as session:
+            for row in session.scalars(select(Ticket).where(Ticket.customer_id == cid)):
+                row.last_synced_at = datetime.now(UTC)
+    except Exception as exc:
+        logger.warning("ticket mirror touch failed (%s): %s", customer_id, exc)
 
 
 def read_for_customer(customer_id: str) -> list[dict] | None:

@@ -39,6 +39,17 @@ _LOCAL_TO_GLPI_STATUS = {"open": 1, "in_progress": 2, "pending": 4, "resolved": 
 _LOCAL_TO_GLPI_PRIORITY = {"low": 2, "medium": 3, "high": 4, "urgent": 5}
 
 # GLPI search-engine field ids for itemtype Ticket (stable across GLPI 9.5/10.x).
+# Per-request ceiling for a single GLPI REST call.
+#
+# One logical operation is THREE of these -- initSession, the operation itself,
+# killSession -- so the worst case an operation can spend is 3x this value, and
+# the agent-side ceiling in apps/agent-worker/src/mcp_clients/_timeouts.py
+# (TICKETING_MCP_TIMEOUT_S) must stay above 3x this plus the 5s notification post.
+# Lower BOTH together to fail faster on a GLPI that is reachable but sick; raising
+# this one alone only moves the failure to the agent, where it looks like a
+# ticket that was never created and invites a duplicate.
+_HTTP_TIMEOUT_S = float(os.getenv("GLPI_HTTP_TIMEOUT_S", "8.0"))
+
 _FIELD_ID = 2
 _FIELD_STATUS = 12
 _FIELD_REQUESTER = 4
@@ -114,7 +125,7 @@ class LiveGlpiClient:
             payload["priority"] = _LOCAL_TO_GLPI_PRIORITY[priority]
         if requester_glpi_id:
             payload["_users_id_requester"] = int(requester_glpi_id)
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 resp = client.post("/Ticket", headers=self._trace_headers(headers),
@@ -127,7 +138,7 @@ class LiveGlpiClient:
                       category=category, priority=priority)
 
     def get(self, ticket_id: str) -> Ticket | None:
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 resp = client.get(f"/Ticket/{_numeric(ticket_id)}",
@@ -149,7 +160,7 @@ class LiveGlpiClient:
         )
 
     def _put(self, ticket_id: str, fields: dict) -> bool:
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 resp = client.put(f"/Ticket/{_numeric(ticket_id)}",
@@ -192,7 +203,7 @@ class LiveGlpiClient:
         return Ticket(ticket_id, customer_id="", subject="", description="", status="closed")
 
     def delete(self, ticket_id: str) -> bool:
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 # force_purge deletes rather than moving the ticket to the trash bin.
@@ -218,7 +229,7 @@ class LiveGlpiClient:
             "forcedisplay[1]": str(_FIELD_STATUS),
             "range": "0-200",
         }
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 resp = client.get("/search/Ticket", headers=self._trace_headers(headers),
@@ -254,7 +265,7 @@ class LiveGlpiClient:
         """
         if not login:
             return None
-        with httpx.Client(base_url=self._base, timeout=8.0) as client:
+        with httpx.Client(base_url=self._base, timeout=_HTTP_TIMEOUT_S) as client:
             headers = self._open_session(client)
             try:
                 found = client.get("/search/User", headers=self._trace_headers(headers), params={

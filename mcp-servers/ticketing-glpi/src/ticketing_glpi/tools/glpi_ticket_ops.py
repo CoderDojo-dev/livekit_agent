@@ -11,6 +11,7 @@ wrappers inject the caller's verified ids from session context before these tool
 why the mirror rows carry a real customer_id instead of NULL.
 """
 import asyncio
+import logging
 import os
 
 import httpx
@@ -18,7 +19,32 @@ import httpx
 from ticketing_glpi.adapters import mirror
 from ticketing_glpi.adapters.glpi_client import get_glpi_client
 
+logger = logging.getLogger(__name__)
+
 _client = None
+
+# How long a reconciled view of a customer's tickets stays trustworthy. This is a
+# freshness budget on a voice path, not a cache size: see lookup_tickets for why
+# it exists at all.
+_DEFAULT_MIRROR_TTL_S = 120.0
+
+
+def _mirror_ttl_s() -> float:
+    """Seconds before a customer's mirrored tickets are re-read from GLPI.
+
+    0 (or a negative value) means "reconcile on every lookup" - correct, and slow
+    on a call. An unparseable value falls back to the default rather than taking
+    ticketing down.
+    """
+    raw = os.getenv("TICKET_MIRROR_TTL_S")
+    if raw is None:
+        return _DEFAULT_MIRROR_TTL_S
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        logger.warning("TICKET_MIRROR_TTL_S=%r is not a number; using %.0fs",
+                       raw, _DEFAULT_MIRROR_TTL_S)
+        return _DEFAULT_MIRROR_TTL_S
 
 
 def _glpi():
@@ -175,28 +201,65 @@ async def delete_ticket(ticket_id: str) -> dict:
 
 
 async def lookup_tickets(customer_id: str, requester_glpi_id: int | None = None) -> list[dict]:
-    """List a customer's tickets. Mirror first; if cold and live, search GLPI and reconcile.
+    """List a customer's tickets, reconciling from GLPI when the local view has gone stale.
 
-    The mirror is the fast per-user source of truth. When it is empty for this caller and a live
-    GLPI is configured, the requester's tickets are searched in GLPI and written through, so the
-    caller's history survives even for tickets opened outside this platform.
+    THE BUG THIS REPLACES
+    Reconciliation used to happen only when the mirror was EMPTY. Every other read
+    returned whatever the mirror held, forever. So a ticket a technician resolved
+    directly in the GLPI console stayed "open" to the agent and to the portal
+    indefinitely, and the assistant cheerfully told the caller their problem was
+    still being worked on. The one case that needed refreshing - rows that exist
+    but whose status has moved upstream - was the one case that never got it.
+
+    THE THREE PATHS
+      * mirror empty          -> search GLPI, write through (unchanged: first contact)
+      * mirror stale (TTL)    -> search GLPI, write through, re-read
+      * mirror fresh          -> return it, no network at all
+
+    WHY A TTL AND NOT "ALWAYS RECONCILE"
+    A caller is on the phone. Reconciling means a GLPI round trip - openSession,
+    search, killSession - on a path the agent hits before every ticket operation,
+    including the ownership check behind resolve, update and delete. Always
+    reconciling would put that on the caller's ear several times per call.
+    TICKET_MIRROR_TTL_S (default 120s) means the FIRST ticket question in a call
+    pays for freshness and the rest of the call is instant, which is exactly the
+    shape of a real conversation.
+
+    GLPI FAILING IS NOT AN ERROR HERE
+    If the reconciliation cannot reach GLPI we serve the mirror we already have.
+    Slightly stale history is worth having; no history at all is not, and the
+    caller's other tools still work. The failure is logged, not raised.
     """
     mirrored = await asyncio.to_thread(mirror.read_for_customer, customer_id)
-    if mirrored:
+    stale = bool(mirrored) and await asyncio.to_thread(
+        mirror.is_stale_for_customer, customer_id, _mirror_ttl_s()
+    )
+    if mirrored and not stale:
         return mirrored
 
     if not requester_glpi_id:
         requester_glpi_id = await asyncio.to_thread(mirror.read_glpi_user_id, customer_id)
-    live = await asyncio.to_thread(_glpi().list_for, requester_glpi_id or customer_id)
+
+    try:
+        live = await asyncio.to_thread(_glpi().list_for, requester_glpi_id or customer_id)
+    except Exception as exc:
+        logger.warning("ticket reconcile skipped, GLPI unreachable (%s): %s", customer_id, exc)
+        return mirrored or []
+
     for ticket in live:
         await asyncio.to_thread(
             mirror.upsert_from_glpi, ticket.ticket_id, customer_id,
             ticket.subject or None, ticket.status,
         )
-    if live:
-        reconciled = await asyncio.to_thread(mirror.read_for_customer, customer_id)
-        if reconciled:
-            return reconciled
+    # A pass that changed nothing still proves the view is current. Without this,
+    # a customer whose tickets simply are not moving stays permanently "stale" and
+    # pays a GLPI round trip on every single lookup - upsert_from_glpi only bumps
+    # last_synced_at on rows it actually wrote.
+    await asyncio.to_thread(mirror.touch_customer, customer_id)
+
+    reconciled = await asyncio.to_thread(mirror.read_for_customer, customer_id)
+    if reconciled:
+        return reconciled
     return [
         {"ticket_id": t.ticket_id, "status": t.status, "subject": t.subject}
         for t in live

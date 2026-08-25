@@ -7,11 +7,12 @@ ticketing (ticketing-glpi, Phase 9). Per-agent scoping: each persona builds its 
 """
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable
 
 import mcp.client.streamable_http as streamable_http
 from config import get_settings
+
+from mcp_clients._timeouts import mcp_timeout_s
 
 if not hasattr(streamable_http, "streamable_http_client") and hasattr(
     streamable_http, "streamablehttp_client"
@@ -20,15 +21,17 @@ if not hasattr(streamable_http, "streamable_http_client") and hasattr(
 
 from livekit.agents import mcp
 
+# The knowledge MCP server bounds its own call to knowledge-service at
+# KNOWLEDGE_SEARCH_TIMEOUT_S (5s). The client ceiling must sit ABOVE that, so the
+# only thing it ever catches is a dead MCP server - never a search that the
+# server was about to answer. See mcp_clients._timeouts for why that direction
+# matters.
 _DEFAULT_MCP_TIMEOUT_S = 9.0
 
 
 def _mcp_timeout_s() -> float:
     """MCP client timeout; invalid env values fall back to the safe default."""
-    try:
-        return float(os.environ.get("KNOWLEDGE_MCP_TIMEOUT_S", _DEFAULT_MCP_TIMEOUT_S))
-    except ValueError:
-        return _DEFAULT_MCP_TIMEOUT_S
+    return mcp_timeout_s("KNOWLEDGE_MCP_TIMEOUT_S", _DEFAULT_MCP_TIMEOUT_S)
 
 
 def build_knowledge_toolset(allowed_tools: Iterable[str] = ("knowledge_search",)):

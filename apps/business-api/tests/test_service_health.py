@@ -128,6 +128,68 @@ def test_duplicate_ids_second_is_invalid(monkeypatch):
     assert result["services"][1]["reason"] == "invalid_configuration"
 
 
+def test_every_invalid_entry_is_attributed_to_ITSELF(monkeypatch):
+    """Each rejected target must be reported under its own id, name and domain.
+
+    This is the contract the old implementation risked. configured_targets built
+    the sanitized row through a closure defined inside the loop:
+
+        def invalid_entry() -> dict[str, Any]:
+            return _unknown_row(entry_id, row_name, row_domain, required)
+
+    Python closures capture the VARIABLE, not its value. Every call happened to
+    run inside the iteration that defined it, so the output was right - but
+    nothing in the code guaranteed that, and deferring a single one of those
+    calls would have relabelled every invalid entry with the LAST entry's
+    identity. A health registry that blames the wrong service is worse than one
+    that says nothing: it sends an operator to a service that is fine.
+
+    Three entries, three different reasons for rejection, three distinct
+    identities out.
+    """
+    def fail_if_probed(target, timeout):
+        raise AssertionError("invalid target must never be probed")
+    monkeypatch.setattr(service_health, "_probe", fail_if_probed)
+
+    result = _run(service_health.aggregate_service_health(
+        registry(
+            # rejected on probe_kind
+            {"id": "alpha", "name": "Alpha", "domain": "billing", "probe_kind": "mystery"},
+            # rejected on origin
+            {"id": "beta", "name": "Beta", "domain": "network",
+             "origin": "ftp://beta", "path": "/health", "probe_kind": "liveness"},
+            # rejected on path
+            {"id": "gamma", "name": "Gamma", "domain": "crm",
+             "origin": "http://gamma:8101", "path": "/metrics", "probe_kind": "readiness"},
+        ), 100))
+
+    rows = {row["id"]: row for row in result["services"]}
+    assert set(rows) == {"alpha", "beta", "gamma"}
+    assert (rows["alpha"]["name"], rows["alpha"]["domain"]) == ("Alpha", "billing")
+    assert (rows["beta"]["name"], rows["beta"]["domain"]) == ("Beta", "network")
+    assert (rows["gamma"]["name"], rows["gamma"]["domain"]) == ("Gamma", "crm")
+    for row in rows.values():
+        assert row["reason"] == "invalid_configuration"
+        assert row["status"] == "unknown"
+
+
+def test_a_rejected_entry_never_echoes_its_origin(monkeypatch):
+    """The sanitized row is the whole point: a bad origin must not be reflected
+    back to whoever can read the health report."""
+    def fail_if_probed(target, timeout):
+        raise AssertionError("invalid target must never be probed")
+    monkeypatch.setattr(service_health, "_probe", fail_if_probed)
+
+    secret = "http://user:hunter2@internal-host:8101"
+    result = _run(service_health.aggregate_service_health(
+        registry({"id": "x", "name": "x", "domain": "d", "origin": secret,
+                  "path": "/health", "probe_kind": "liveness"}), 100))
+
+    blob = json.dumps(result)
+    assert "hunter2" not in blob
+    assert "internal-host" not in blob
+
+
 @pytest.mark.parametrize("origin", [
     "ftp://x/health",
     "http://user:pass@x/health",
@@ -535,7 +597,23 @@ def test_explicit_raw_bypasses_cache(monkeypatch):
                     "path": "/health", "probe_kind": "liveness"})
     first = _run(service_health.aggregate_service_health(raw, 100))
     second = _run(service_health.aggregate_service_health(raw, 100))
+
+    # Both calls really ran: the probe was dialled once per call, not served once
+    # and replayed. This is the mirror of test_cached_report_is_shared above,
+    # which proves the opposite for the no-argument form.
     assert calls["n"] == 2
+
+    # `first` and `second` were captured here and never asserted on, which is
+    # what F841 caught. They carry the half of the contract the call count
+    # cannot: that two independent runs over the SAME registry agree.
+    assert [(row["id"], row["status"]) for row in first["services"]] ==            [(row["id"], row["status"]) for row in second["services"]]
+
+    # And the half that actually matters for correctness. An explicit registry
+    # must never POISON the shared cache: if it did, the next caller who passed
+    # no arguments would be served a health report built from somebody else's
+    # target list. The autouse _fresh_cache fixture empties the cache before
+    # this test, so a non-None value here can only have come from these calls.
+    assert service_health._cached_report is None
 
 
 def test_reset_health_cache_forces_refresh(monkeypatch):

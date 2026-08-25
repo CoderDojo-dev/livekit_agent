@@ -12,11 +12,13 @@ a persona see a caller's open tickets and tell them where their problem stands, 
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
 
 from livekit.agents import RunContext, function_tool
+from mcp_clients._timeouts import ticketing_timeout_s
 
 _TICKETING_HTTP_URL = os.getenv(
     "TICKETING_HTTP_URL",
@@ -73,7 +75,24 @@ async def _mcp_call(tool: str, arguments: dict) -> dict | list | None:
     can tell the truth ("I can't reach the ticketing system right now") instead of letting a raw
     exception crash the tool call and leave the agent silent. There is NO fake fallback: a real
     failure is reported as a failure.
+
+    EVERY exchange is bounded, and that is not a detail. ``ClientSession`` defaults
+    ``read_timeout_seconds`` to None, which the MCP SDK turns into
+    ``anyio.fail_after(None)`` -- no bound at all -- and ``streamablehttp_client``
+    will hold a stalled response stream open for its 300s ``sse_read_timeout``.
+    This call runs inside a LiveKit function tool, and LiveKit waits on
+    ``gather(*tool_tasks)`` with no timeout of its own, so a ticketing call that
+    never returned took the caller's turn down with it: the agent fell silent and
+    only came back when the caller spoke again and interrupted into a fresh turn.
+
+    ``asyncio.timeout`` covers the whole exchange -- connection, initialize, and
+    the call itself -- because a stall during connect is just as silent as one
+    during the call. ``read_timeout_seconds`` is set as well: it bounds each
+    individual request, so a session that survives connect cannot then hang on a
+    single response.
     """
+    from datetime import timedelta
+
     from mcp import ClientSession
     from mcp.client.streamable_http import streamablehttp_client
 
@@ -85,8 +104,13 @@ async def _mcp_call(tool: str, arguments: dict) -> dict | list | None:
     except Exception:
         pass
 
+    deadline_s = ticketing_timeout_s()
     try:
-        async with streamablehttp_client(url, headers=headers) as (read, write, _), ClientSession(read, write) as session:
+        async with asyncio.timeout(deadline_s):
+            async with (
+                streamablehttp_client(url, headers=headers) as (read, write, _),
+                ClientSession(read, write, read_timeout_seconds=timedelta(seconds=deadline_s)) as session,
+            ):
                 await session.initialize()
                 result = await session.call_tool(tool, arguments)
                 if getattr(result, "isError", False):
@@ -94,7 +118,12 @@ async def _mcp_call(tool: str, arguments: dict) -> dict | list | None:
                 return _extract_result(result, tool)
     except TicketingUnavailable:
         raise
-    except Exception as exc:  # connection refused, timeout, protocol error
+    except TimeoutError as exc:
+        # Reported as unavailable, exactly like a refused connection: the caller
+        # hears an honest "I cannot reach ticketing right now" instead of silence.
+        logger.error("ticketing MCP call %s exceeded %.1fs", tool, deadline_s)
+        raise TicketingUnavailable(f"ticketing tool {tool!r} timed out after {deadline_s:.1f}s") from exc
+    except Exception as exc:  # connection refused, protocol error
         logger.error("ticketing MCP call %s failed: %s", tool, exc)
         raise TicketingUnavailable(str(exc)) from exc
 
@@ -120,11 +149,30 @@ _OPEN_STATES = {"open", "in_progress", "pending"}
 _CLOSED_STATES = {"resolved", "closed"}
 _MAX_LISTED = 10
 
+# Le filtre longueur > 3 de _keywords elimine deja l'essentiel des mots outils
+# courts. Restent ceux qui passent la barre : sans les trois langues de l'appel,
+# un sujet francais et un sujet anglais sans rapport partagent "depuis"/"please"
+# et se ressemblent par accident. Un mot outil n'est jamais une preuve.
 _STOP_WORDS = {
+    # francais
     "le", "la", "les", "de", "des", "du", "un", "une", "mon", "ma", "mes",
     "pour", "avec", "depuis", "est", "sur", "dans", "pas", "plus", "tres",
-    "cette", "cet", "chez", "mais", "donc", "vous", "nous",
+    "cette", "cet", "chez", "mais", "donc", "vous", "nous", "toujours",
+    "encore", "aussi", "meme", "quand", "alors", "juste", "bien",
+    # anglais
+    "this", "that", "with", "from", "have", "been", "your", "about", "there",
+    "which", "would", "could", "should", "when", "what", "please", "still",
+    "just", "very", "they", "them", "then", "than", "some", "more", "only",
+    "also", "into", "after", "before", "because", "cannot", "dont", "wont",
+    # arabe
+    "الذي", "التي", "هذا", "هذه", "عندي", "لدي", "لكن", "ايضا", "أيضا",
+    "منذ", "جدا", "جدًا", "الان", "الآن", "معي", "الى", "إلى",
 }
+
+# Categorie fourre-tout : c'est la valeur PAR DEFAUT de create_support_ticket,
+# donc deux problemes sans aucun rapport la portent tous les deux. Elle ne
+# distingue rien et ne peut rien prouver.
+_UNINFORMATIVE_CATEGORY = "other"
 
 
 def _norm(text: str) -> str:
@@ -142,15 +190,29 @@ def _keywords(text: str) -> set[str]:
 def _same_problem(subject: str, category: str, ticket: dict) -> bool:
     """Vrai quand un ticket existant couvre plausiblement le meme probleme.
 
-    Deux signaux volontairement simples et explicables : meme categorie, ou au moins deux
-    mots signifiants communs dans le sujet. Aucun seuil flou, aucun modele : un humain peut
-    rejouer la decision a la main.
+    Deux signaux volontairement simples et explicables, rejouables a la main :
+    au moins deux mots signifiants communs dans le sujet, OU une meme categorie
+    informative confirmee par au moins un mot commun.
+
+    La categorie SEULE ne suffit pas, et c'est le correctif : elle suffisait, et
+    "other" est la valeur par defaut de create_support_ticket. N'importe quel
+    client ayant deja un ticket ouvert se voyait donc refuser l'ouverture d'un
+    ticket pour un probleme SANS AUCUN RAPPORT -- l'agent annoncait "un ticket
+    couvre deja ce probleme" en citant une reference etrangere au sujet. Meme
+    chose, en moins visible, pour deux pannes techniques distinctes (SIM bloquee
+    et debit lent partagent la categorie "technical").
+
+    Le sens de l'erreur compte : un faux positif REFUSE au client un ticket
+    legitime et lui raconte quelque chose de faux, alors qu'un faux negatif
+    produit un doublon que l'agent, l'operateur ou lookup_tickets peuvent voir et
+    corriger. On exige donc une preuve tiree du SUJET dans tous les cas.
     """
-    if category and ticket.get("category") and category == ticket.get("category"):
+    shared = _keywords(subject) & _keywords(ticket.get("subject") or "")
+    if len(shared) >= 2:
         return True
-    new_words = _keywords(subject)
-    old_words = _keywords(ticket.get("subject") or "")
-    return bool(new_words and old_words and len(new_words & old_words) >= 2)
+    same_category = bool(category) and category == ticket.get("category")
+    informative = category != _UNINFORMATIVE_CATEGORY
+    return same_category and informative and bool(shared)
 
 
 async def _list_tickets(context: RunContext) -> tuple[list[dict], dict | None]:
@@ -175,10 +237,32 @@ async def _list_tickets(context: RunContext) -> tuple[list[dict], dict | None]:
 
 async def _owned(context: RunContext, ticket_id: str) -> bool | None:
     """True/False quand la propriete est determinable, None quand le ticketing est injoignable."""
+    ticket, failure, reachable = await _owned_ticket(context, ticket_id)
+    if not reachable:
+        return None
+    return ticket is not None and failure is None
+
+
+async def _owned_ticket(
+    context: RunContext, ticket_id: str
+) -> tuple[dict | None, dict | None, bool]:
+    """``(ticket, echec, joignable)`` pour une reference donnee.
+
+    Meme controle de propriete que ``_owned``, mais rend AUSSI la ligne du ticket.
+    La verification devait de toute facon lister les tickets du client : renvoyer
+    la ligne evite a l'appelant un aller-retour MCP supplementaire pour relire un
+    etat qu'on vient de lire, et chaque aller-retour ici ouvre une session MCP
+    complete (connexion, initialize, appel, fermeture) pendant qu'un client
+    attend au telephone.
+    """
     tickets, failure = await _list_tickets(context)
     if failure is not None:
-        return None
-    return any(t.get("ticket_id") == ticket_id for t in tickets)
+        return None, failure, False
+    reference = (ticket_id or "").strip()
+    for ticket in tickets:
+        if ticket.get("ticket_id") == reference:
+            return ticket, None, True
+    return None, _refused_foreign(), True
 
 
 def _refused_foreign() -> dict:
@@ -343,11 +427,27 @@ async def mark_ticket_resolved(
             }
         ticket_id = open_tickets[0]["ticket_id"]
     else:
-        owned = await _owned(context, ticket_id)
-        if owned is None:
+        ticket, failure, reachable = await _owned_ticket(context, ticket_id)
+        if not reachable:
             return _unavailable()
-        if owned is False:
-            return _refused_foreign()
+        if failure is not None:
+            return failure
+        # Resolving something already resolved is not an error to hide: it is a
+        # fact the caller is entitled to hear. Without this the tool re-resolved
+        # it silently and the agent announced a resolution that had already
+        # happened, possibly days earlier and by somebody else.
+        status = (ticket or {}).get("status")
+        if status in _CLOSED_STATES:
+            return {
+                "outcome": "already_resolved",
+                "ticket_id": ticket_id,
+                "status": status,
+                "message": (
+                    "That ticket is already resolved. Tell the caller it was closed and "
+                    "confirm their problem is settled. Do NOT resolve it again, and do NOT "
+                    "claim you have just done anything to it."
+                ),
+            }
 
     try:
         result = await _mcp_call("resolve_ticket",
@@ -396,17 +496,16 @@ async def delete_support_ticket(context: RunContext, ticket_id: str, reason: str
         ticket_id: The ticket reference to withdraw (e.g. 'GLPI-42').
         reason: Why the caller wants it withdrawn.
     """
-    owned = await _owned(context, ticket_id)
-    if owned is None:
+    ticket, failure, reachable = await _owned_ticket(context, ticket_id)
+    if not reachable:
         return _unavailable()
-    if owned is False:
-        return _refused_foreign()
+    if failure is not None:
+        return failure
 
-    try:
-        state = await _mcp_call("get_ticket_status", {"ticket_id": ticket_id})
-    except TicketingUnavailable:
-        return _unavailable()
-    status = (state or {}).get("status")
+    # The ownership check already listed this caller's tickets, status included.
+    # Asking the server again for a value we are holding cost a second full MCP
+    # session while the caller waited, and could only ever return the same thing.
+    status = (ticket or {}).get("status")
     if status not in _OPEN_STATES:
         return {
             "outcome": "refused",

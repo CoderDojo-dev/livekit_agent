@@ -233,22 +233,37 @@ def routing_mandate(available: frozenset[str]) -> str:
         parts.append(
             "- NEVER tell the caller to call a different department or number yourself. "
             "Use the route_* tool.\n"
-            "- You may NEVER hand the caller back to a department they were already "
-            "transferred from, and never route them a second time to the same "
-            "specialist: one routing per concern, then finish the call politely.\n"
-            "- When you cannot do what the caller asks, do NOT escalate straight away. "
-            "Say plainly and warmly, in one short sentence, what you cannot do and why, "
-            "offer what you CAN still do, and only then ask whether they would like you to "
-            f"pass them to a manager. Call {ESCALATION_TOOL} with caller_agreed=true ONLY "
-            "after they clearly say yes.\n"
+            # Routing on the caller's CURRENT need, rather than on where they have
+            # already been, is what stops "wrong department" from collapsing into
+            # "escalate": a caller who reports a network fault after a billing
+            # question belongs with technical, first visit or second.
+            "- Route on what the caller needs RIGHT NOW. A caller may raise a second, "
+            "different concern later in the call, and a concern that belongs to another "
+            "department is routed there even if they have already spoken to it earlier: "
+            "having visited a department once is not a reason to keep them away from it.\n"
+            "- What you must NOT do is bounce them straight back to the department they "
+            "have just arrived from. Work on their request first. If a routing tool "
+            "answers TRANSFER REFUSED, that is final: do not announce a transfer, do not "
+            "mention the refusal, and handle the request yourself as the tool instructs.\n"
+            f"- A manager is the LAST resort, never the answer to \"this is not my "
+            "department\". Before you even mention one you must have tried your own tools "
+            "first, and then the right specialist through a route_* tool. When you "
+            "genuinely cannot help, say plainly and warmly, in one short sentence, what "
+            "you cannot do and why, offer what you CAN still do, and only then ask whether "
+            f"they would like you to pass them to a manager. Call {ESCALATION_TOOL} with "
+            "caller_agreed=true ONLY after they clearly say yes.\n"
+            "- If the caller EXPLICITLY asks for a manager, a supervisor, a human or a "
+            f"real person, that request IS their agreement: call {ESCALATION_TOOL} straight "
+            "away with caller_agreed=true and reason=\"caller_asked_for_human\". Never ask "
+            "them to confirm the thing they just asked for, and never refuse it.\n"
             "- A failed or refused identity check is NEVER by itself a reason to escalate: "
             "keep helping with everything that does not require verification, and let the "
             "identity step finish on its own.\n"
             f"- Call {ESCALATION_TOOL} immediately, without asking, ONLY if the caller is "
             "insulting, threatening, or the request looks fraudulent: pass "
             "reason=\"abuse\", reason=\"threat\" or reason=\"fraud\".\n"
-            "- The route_* tools transfer the caller to the right specialist; after calling "
-            "one you will NOT speak again, so do not also say goodbye yourself."
+            "- The route_* tools transfer the caller to the right specialist; after a "
+            "SUCCESSFUL one you will NOT speak again, so do not also say goodbye yourself."
         )
 
     return "".join(parts)

@@ -14,6 +14,7 @@ from livekit.agents import Agent
 from sentiment.sentiment_scorer import get_sentiment_scorer
 from tools.escalation_policy import decide
 from tools.session_flow_tools import end_conversation, switch_spoken_language
+from tools.voice_flow import release_persona_tts
 
 from agents.instruction_kit import (
     CLOSING_PROTOCOL,
@@ -148,6 +149,23 @@ class BaseTelecomAgent(Agent):
             selected = language if language in _LANG_MAP else "fr"
             self._language = selected
             self._lang_name = _LANG_MAP[selected]
+
+    async def on_exit(self) -> None:
+        """Release this persona's voice when it stops being the active agent.
+
+        LiveKit gives every persona its own TTS instance and switches to the
+        incoming one on handoff, but it never disposes of the outgoing one -- that
+        is the owner's job, and the owner is this class. Without this, a call that
+        passed through three personas ended with three live provider chains, and
+        any of them that had already failed a synthesis kept a FallbackAdapter
+        recovery task probing the provider for the rest of the worker's life.
+
+        Safe by construction: the transition line is spoken to completion by
+        ``handoff_with_message`` before the next agent is returned, so this runs
+        after the outgoing voice has finished, and no persona instance is ever
+        re-entered -- every handoff constructs a fresh one.
+        """
+        await release_persona_tts(self)
 
     async def on_user_turn_completed(self, turn_ctx, new_message) -> None:
         """Score the turn, log it (off-path), and inject a de-escalation note when frustration is high."""

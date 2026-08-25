@@ -12,6 +12,7 @@ engine is not applying.
 from __future__ import annotations
 
 import inspect
+from typing import ClassVar
 
 import pytest
 from business_api import policy_view
@@ -71,7 +72,13 @@ def test_governed_rule_cannot_be_deactivated():
         active = True
         version = 1
         domain = "billing"
-        definition_json: dict = {}
+        # ClassVar, not a bare `dict = {}`: a mutable class attribute is shared by
+        # every instance, and a linter is right to flag one. It is safe here only
+        # because update_business_rule READS definition_json and never mutates it
+        # (it returns row.definition_json in the payload), so there is nothing to
+        # leak between instances. Saying ClassVar records that on purpose instead
+        # of leaving a reader to re-derive it.
+        definition_json: ClassVar[dict] = {}
 
     _Row.rule_id = rule_id
 
@@ -109,7 +116,7 @@ def test_ungoverned_rule_may_be_deactivated():
         active = True
         version = 3
         domain = "general"
-        definition_json: dict = {}
+        definition_json: ClassVar[dict] = {}  # read-only stub; see the note above
 
     row = _Row()
     result = _repo(row).update_business_rule(row.rule_id, "after", False)
@@ -131,7 +138,7 @@ def test_no_op_update_does_not_bump_the_version():
         active = True
         version = 7
         domain = "general"
-        definition_json: dict = {}
+        definition_json: ClassVar[dict] = {}  # read-only stub; see the note above
 
     row = _Row()
     result = _repo(row).update_business_rule(row.rule_id, "same", True)

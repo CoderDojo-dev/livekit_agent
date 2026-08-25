@@ -193,6 +193,54 @@ def _lang(session) -> str:
     return value if value in _OFFER_ONE else "fr"
 
 
+def _skill_tag(session) -> str | None:
+    """Advisor skill the callback belongs to, or None to search the whole roster.
+
+    /callbacks/slots and /callbacks/check have always accepted skill_tag, and the
+    advisor roster really is skilled -- filtering to "technical" cuts capacity per
+    slot from 6 to 3 on the seeded data. This task passed nothing, so it offered
+    GENERALIST availability and then handed the escalation dossier a skill_tag the
+    offer had never been checked against: a caller could be promised a slot no
+    advisor with the right skill was actually free for.
+    """
+    tag = getattr(getattr(session, "userdata", None), "current_persona_skill_tag", None)
+    # "general" means "no particular skill", which as a FILTER is a different
+    # thing: it would exclude every advisor who has not listed it.
+    return tag if tag and tag != "general" else None
+
+
+def _hour_of(slot: dict) -> int:
+    """Local hour of a slot; -1 when unreadable, so comparisons stay total."""
+    head = (slot.get("local_time") or "").split(":")[0]
+    return int(head) if head.isdigit() else -1
+
+
+def _spread(slots: list[dict]) -> tuple[dict, dict | None]:
+    """The soonest slot, plus a genuinely DIFFERENT second one.
+
+    Offering slots[0] and slots[1] meant offering two adjacent half-hours --
+    "14h ou 14h30" -- which is not a choice, it is the same answer twice, and it
+    is a large part of why the negotiation sounded scripted. The first offer stays
+    the soonest, because someone waiting for a callback wants the earliest one;
+    the second reaches for a different day, or failing that a different part of
+    the same day, so the two proposals are actually distinguishable.
+
+    Both remain slots the queue returned. Nothing here invents a time.
+    """
+    first = slots[0]
+    if len(slots) < 2:
+        return first, None
+    first_day = first.get("local_day")
+    for slot in slots[1:]:
+        if slot.get("local_day") != first_day:
+            return first, slot
+    first_hour = _hour_of(first)
+    for slot in slots[1:]:
+        if abs(_hour_of(slot) - first_hour) >= 2:
+            return first, slot
+    return first, slots[1]
+
+
 def _spoken(slot_start: str, language: str) -> str:
     """Human phrasing of a slot, e.g. 'mardi a 9h30'. Falls back to the raw ISO string
     rather than guessing, because a wrong appointment is worse than an awkward one."""
@@ -235,7 +283,7 @@ class CallbackScheduleTask(AgentTask[bool]):
 
     async def on_enter(self) -> None:
         language = _lang(self.session)
-        self._slots = await get_callback_client().free_slots()
+        self._slots = await self._free_slots()
         if not self._slots:
             # Being honest here is the whole point: the previous code booked now+24h even when
             # no advisor was on call.
@@ -243,13 +291,20 @@ class CallbackScheduleTask(AgentTask[bool]):
             await self._finish(False)
             return
 
-        first = _spoken(self._slots[0]["slot_start"], language)
-        if len(self._slots) > 1:
-            second = _spoken(self._slots[1]["slot_start"], language)
+        head, alternate = _spread(self._slots)
+        first = _spoken(head["slot_start"], language)
+        if alternate is not None:
+            second = _spoken(alternate["slot_start"], language)
             await self.session.say(_OFFER_TWO[language].format(first=first, second=second))
         else:
             await self.session.say(_OFFER_ONE[language].format(first=first))
         self._arm()
+
+    async def _free_slots(self, **kwargs) -> list[dict]:
+        """Free slots from the pool that will actually serve this callback."""
+        return await get_callback_client().free_slots(
+            skill_tag=_skill_tag(self.session), **kwargs
+        )
 
     def _arm(self) -> None:
         """Re-arm the idle watchdog. Bounding silence, not the negotiation, is what stops the
@@ -311,7 +366,7 @@ class CallbackScheduleTask(AgentTask[bool]):
         if booked is None:
             # Someone else took the slot between the offer and the answer: re-read and re-offer
             # instead of failing the whole request.
-            self._slots = await get_callback_client().free_slots()
+            self._slots = await self._free_slots()
             if not self._slots:
                 await self.session.say(_NO_SLOT[language])
                 await self._finish(False)
@@ -350,10 +405,12 @@ class CallbackScheduleTask(AgentTask[bool]):
         requested = parse_requested_time(preferred_time)
         if requested is None:
             # Not understood is not a failure: fall back to offering what genuinely exists.
-            self._slots = await get_callback_client().free_slots(days=2, limit=2)
+            self._slots = await self._free_slots(days=2, limit=4)
             return self._offer_again(lang)
 
-        verdict = await get_callback_client().check_time(requested)
+        verdict = await get_callback_client().check_time(
+            requested, skill_tag=_skill_tag(self.session)
+        )
 
         if verdict.get("available"):
             # The API just confirmed this instant, so it becomes the only bookable offer.
@@ -392,33 +449,17 @@ class CallbackScheduleTask(AgentTask[bool]):
                 return wanted
         return self._slots[0]["slot_start"] if len(self._slots) == 1 else None
 
-    def _sorted_by_hint(self, preferred_time: str) -> list[dict]:
-        """Re-rank free slots around an hour heard from the caller ('plutot vers 15h')."""
-        digits = re.findall(r"\d{1,2}", preferred_time or "")
-        if not digits:
-            return self._slots
-        target = int(digits[0])
-        if not 0 <= target <= 23:
-            return self._slots
-
-        def distance(slot: dict) -> int:
-            try:
-                return abs(datetime.fromisoformat(slot["slot_start"]).hour - target)
-            except ValueError:
-                return 99
-
-        return sorted(self._slots, key=distance)
-
     def _offer_again(self, language: str, alternatives: bool = False) -> str:
         """Re-state up to two slots as a tool result so the model speaks them verbatim."""
         if not self._slots:
             return "No slot is free; tell the caller honestly and call decline_callback."
-        first = _spoken(self._slots[0]["slot_start"], language)
-        second = _spoken(self._slots[1]["slot_start"], language) if len(self._slots) > 1 else first
+        head, alternate = _spread(self._slots)
+        first = _spoken(head["slot_start"], language)
+        second = _spoken(alternate["slot_start"], language) if alternate else first
         template = _ALTERNATIVES if alternatives else _OFFER_TWO
         sentence = template[language].format(first=first, second=second)
-        offered = ", ".join(s["slot_start"] for s in self._slots[:2])
-        return f"Say exactly: {sentence} -- bookable slot_start values: {offered}"
+        bookable = [head["slot_start"]] + ([alternate["slot_start"]] if alternate else [])
+        return f"Say exactly: {sentence} -- bookable slot_start values: {', '.join(bookable)}"
 
     async def _notify(self, language: str, spoken: str) -> list[str]:
         """Confirm on every reachable channel. Returns what actually went out."""

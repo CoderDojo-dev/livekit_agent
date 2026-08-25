@@ -120,11 +120,16 @@ function NotificationsPage() {
             loading={notificationsQuery.isPending}
           />
           {/* D18.4 / §2.5 — never let this read as "every message the platform sent". */}
-          {/* One sentence. The full explanation of why a failure reason is unavailable lived
-           * here as a three-clause paragraph nobody finished reading. */}
+          {/* This used to say failure reasons "are not stored upstream, so they cannot be
+           * shown". That stopped being true when the notification-service started persisting
+           * failure_reason, and the table below has rendered it ever since — so the banner was
+           * telling an operator that the very cause printed under the status chip beside it did
+           * not exist. A caption that contradicts the table is worse than no caption: it sends
+           * someone to the provider console to look up an answer already on their screen. */}
           <NoteBanner className="mt-sp-7">
-            One row per send attempt, logged by the notification-service. Failure reasons are not
-            stored upstream, so they cannot be shown.
+            One row per send attempt, logged by the notification-service. Queued means the
+            provider accepted the message; sent means it confirmed delivery. A failed send shows
+            the reason the provider gave.
             {!timeZone && !coverageQuery.isPending ? " Times in UTC." : null}
           </NoteBanner>
         </Card>
