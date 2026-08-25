@@ -158,7 +158,12 @@ LANGUAGE_SWITCH_POLICY = (
 KNOWLEDGE_ABSTENTION_RULE = (
     "When you use the knowledge_search tool, GROUND your answer strictly in the returned passages: "
     "never guess or add facts they do not contain, and if they do not directly answer the question, "
-    "reply in French: \"Je n'ai pas cette information.\"\n"
+    # NOT "reply in French". This rule is appended to personas locked to Arabic and
+    # to English as well, where it instructed them to answer in a language they had
+    # just been forbidden to use. Two contradictory language instructions in one
+    # prompt is the most reliable way to make a model choose a third one.
+    "say plainly, IN THE LANGUAGE YOU ARE SPEAKING, that you do not have that "
+    "information.\n"
     "But you are TALKING on a phone call, not reading a document. Never read a passage aloud "
     "verbatim, and never use numbered or bulleted lists (no \"1- 2- 3-\"), headings, or long "
     "paragraphs. Instead, answer the way a real advisor speaks out loud: ONE or two short, natural "
@@ -210,6 +215,75 @@ GROUNDING_RULE = (
     "number, a reference or a name, confirm it back as something to check rather "
     "than as something already established."
 )
+
+
+# --------------------------------------------------------------------------- #
+# Derived ticketing protocol
+# --------------------------------------------------------------------------- #
+
+
+def ticketing_protocol(available: frozenset[str]) -> str:
+    """How to drive the ticket tools this persona owns. Empty when it owns none.
+
+    MECHANICS ONLY, never policy. Whether ticketing is mandatory (TechnicalAgent),
+    optional after a transfer (ManagerAgent) or a fallback for an unresolved
+    request (Billing, AccountServices) is a judgement each persona states in its
+    own core. What every persona needs identically is what the OUTCOMES mean --
+    that 'duplicate_candidate' forbids creating, that 'needs_selection' means ask
+    which, that 'refused' means say nothing about the ticket at all.
+
+    Deriving it is what makes adding a ticket tool to a persona safe: the guidance
+    arrives with the tool instead of being copied by hand into one more core and
+    slowly drifting. Before this, TechnicalAgent carried the entire block as prose
+    and BillingAgent had no ticket tools precisely because nobody wanted to copy it
+    again -- so a caller with an unresolved billing problem could not be given a
+    ticket without first being routed to the technical department for no reason.
+    """
+    lines: list[str] = []
+
+    if "check_customer_tickets" in available:
+        lines.append(
+            "- To see the caller's tickets, call check_customer_tickets. It is scoped to "
+            "THIS caller: it can only ever return their own.\n"
+        )
+    if "get_ticket_state" in available:
+        lines.append(
+            "- When the caller gives a reference, call get_ticket_state with it.\n"
+        )
+    if "create_support_ticket" in available:
+        lines.append(
+            "- Open a ticket only for a problem that cannot be solved on this call. If "
+            "create_support_ticket answers 'duplicate_candidate', do NOT create anything: "
+            "give the existing reference and ask whether they want a separate ticket, and "
+            "only if they say yes call it again with confirm_new true.\n"
+        )
+    if "mark_ticket_resolved" in available:
+        lines.append(
+            "- When the caller says a problem is SOLVED, or asks to close a ticket, call "
+            "mark_ticket_resolved with resolution filled and ticket_id LEFT EMPTY - the tool "
+            "finds their open ticket itself. On 'needs_selection', read the subjects and ask "
+            "which one. On 'nothing_to_resolve', simply say they have no open ticket.\n"
+        )
+    if "update_support_ticket" in available:
+        lines.append("- To correct a ticket's details, call update_support_ticket.\n")
+    if "delete_support_ticket" in available:
+        lines.append(
+            "- To withdraw a ticket opened by mistake, call delete_support_ticket. If it "
+            "answers 'refused' because the ticket is already resolved or closed, explain it "
+            "stays in their history.\n"
+        )
+
+    if not lines:
+        return ""
+
+    return (
+        "\n\nTicket tools:\n"
+        + "".join(lines)
+        + "- Never invent a ticket, a reference or a status. If a ticket tool answers "
+        "'unavailable', say honestly you cannot reach the ticketing system right now. If it "
+        "answers 'refused', never argue and never reveal anything about the ticket: ask the "
+        "caller to confirm their own reference."
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -313,6 +387,7 @@ def build_persona_instructions(
         head = core + "\n\n" + KNOWLEDGE_ABSTENTION_RULE
     parts: list[str] = [
         head,
+        ticketing_protocol(available),
         routing_mandate(available),
         GROUNDING_RULE,
         CLOSING_PROTOCOL,

@@ -125,6 +125,21 @@ def check_config() -> bool:
     return ok
 
 
+def _smtp_class():
+    """notification-service's IPv4-preferring SMTP, or plain smtplib if unavailable.
+
+    Imported lazily and by name so this script still runs from a checkout where
+    the service package is not on the path -- it then tests what it can, rather
+    than refusing to start.
+    """
+    try:
+        from notification_service.channels import _PreferIPv4SMTP
+
+        return _PreferIPv4SMTP
+    except Exception:
+        return smtplib.SMTP
+
+
 # --------------------------------------------------------------------------- #
 # email
 # --------------------------------------------------------------------------- #
@@ -138,8 +153,13 @@ def check_email(recipient: str | None) -> bool:
     port = int(os.getenv("SMTP_PORT", "587"))
     user = os.getenv("SMTP_USER", "")
     password = os.getenv("SMTP_PASSWORD", "")
+    # The SAME connector notification-service uses, not a plain smtplib.SMTP.
+    # smtp.zoho.com publishes an AAAA record the container has no route to, so a
+    # bare SMTP() here reported "Network is unreachable" while real sends were
+    # succeeding -- a diagnostic that contradicts the thing it is diagnosing is
+    # worse than no diagnostic at all.
     try:
-        with smtplib.SMTP(host, port, timeout=15) as server:
+        with _smtp_class()(host, port, timeout=15) as server:
             server.starttls()
             if user:
                 server.login(user, password)

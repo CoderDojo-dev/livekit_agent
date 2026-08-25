@@ -24,7 +24,7 @@ from business_api import advisors as advisor_repo
 from business_api import availability as availability_repo
 from business_api import callbacks as callback_repo
 from business_api import disputes as dispute_repo
-from business_api import me_reads, me_writes, policy_view, portal_auth
+from business_api import me_reads, me_writes, onboarding, policy_view, portal_auth
 from business_api.infrastructure.auth import rate_limit
 from business_api.infrastructure.auth.principal import (
     Principal,
@@ -88,6 +88,25 @@ class SignupPayload(BaseModel):
     password: str
 
 
+class RegistrationPayload(BaseModel):
+    """A person with NO line yet, becoming a customer.
+
+    Only what somebody knows about themselves. The plan, the phone number, the
+    starting balance and the identity verifier are all derived server-side -- see
+    business_api.onboarding for why asking a new customer to choose an offer
+    before they have an account is the wrong question.
+    """
+
+    first_name: str
+    last_name: str
+    national_id: str          # CIN, 8 digits
+    contact_number: str       # a phone they can be reached on today
+    city_code: str            # governorate code from GET /api/v1/reference/cities
+    email: str
+    password: str
+    preferred_language: str = "fr"
+
+
 class PasswordChangePayload(BaseModel):
     """Rotate your own password. Closes every other session."""
 
@@ -140,6 +159,65 @@ def auth_login(payload: LoginPayload, request: Request, session: DbSession) -> d
     )
     PgAuditLedger(session).append(
         None, "auth_login",
+        {"actor": _audit_actor(Principal(
+            subject=account.email,
+            kind=account.kind,
+            role=account.role,
+            account_id=account.id,
+        ))},
+        entity_reference=f"portal_accounts:{account.id}",
+    )
+    session.commit()
+    return {
+        "token": token,
+        "expires_at": expires_at.isoformat(),
+        "email": account.email,
+        "role": account.role,
+        "kind": account.kind,
+        "customer_id": str(account.customer_id) if account.customer_id else None,
+    }
+
+
+@app.get("/api/v1/reference/cities")
+def reference_cities(session: DbSession) -> dict:
+    """Governorates for the registration dropdown. Public: needed before any login exists."""
+    return {"cities": onboarding.cities(session)}
+
+
+@app.post("/api/v1/auth/register", status_code=201)
+def auth_register(payload: RegistrationPayload, request: Request, session: DbSession) -> dict:
+    """Create a NEW customer, their line, their starting balance and their login.
+
+    Distinct from /auth/signup, which CLAIMS a login for a line that already
+    exists. Both are public and both end with a session token, so the portal can
+    sign the person straight in either way.
+    """
+    bucket = f"register:{_client_ip(request)}"
+    if not rate_limit.check(bucket, limit=5):
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again later.")
+    try:
+        account = onboarding.register_new_client(
+            session,
+            first_name=payload.first_name,
+            last_name=payload.last_name,
+            national_id=payload.national_id,
+            contact_number=payload.contact_number,
+            city_code=payload.city_code,
+            email=payload.email,
+            password=payload.password,
+            preferred_language=payload.preferred_language,
+        )
+    except portal_auth.AuthError as error:
+        raise _auth_http(error) from None
+
+    token, expires_at = portal_auth.open_session(
+        session,
+        account,
+        ip_address=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    PgAuditLedger(session).append(
+        None, "auth_register",
         {"actor": _audit_actor(Principal(
             subject=account.email,
             kind=account.kind,

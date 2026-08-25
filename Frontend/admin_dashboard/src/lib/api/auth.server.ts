@@ -236,7 +236,7 @@ export const getSession = createServerFn({ method: "GET" }).handler(
 );
 
 export const login = createServerFn({ method: "POST" })
-  .inputValidator((data: { email: string; password: string }) => {
+  .validator((data: { email: string; password: string }) => {
     if (typeof data?.email !== "string" || typeof data?.password !== "string") {
       throw new ApiError(400, "Email and password are required", "login");
     }
@@ -343,7 +343,7 @@ export const revokeAllSessions = createServerFn({ method: "POST" }).handler(
 );
 
 export const changePassword = createServerFn({ method: "POST" })
-  .inputValidator((data: { currentPassword: string; newPassword: string }) => {
+  .validator((data: { currentPassword: string; newPassword: string }) => {
     if (typeof data?.currentPassword !== "string" || typeof data?.newPassword !== "string") {
       throw new ApiError(400, "Both passwords are required", "password");
     }

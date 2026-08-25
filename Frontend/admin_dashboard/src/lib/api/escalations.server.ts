@@ -36,7 +36,7 @@ const ListInput = z.object({
 
 export const listEscalations = createServerFn({ method: "GET" })
   .middleware([requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<EscalationList>("/api/v1/escalations", {
       method: "GET",
@@ -60,7 +60,7 @@ const CloseInput = z.object({
 
 export const closeEscalation = createServerFn({ method: "POST" })
   .middleware([requireRole("superviseur")])
-  .inputValidator((data: unknown) => CloseInput.parse(data))
+  .validator((data: unknown) => CloseInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<Escalation>(`/api/v1/escalations/${data.id}/close`, {
       method: "POST",

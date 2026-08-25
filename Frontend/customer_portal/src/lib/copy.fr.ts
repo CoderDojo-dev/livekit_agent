@@ -38,7 +38,7 @@ export const FR_DECK = {
     subtitle: "Connectez-vous à votre espace client.",
     submit: "Se connecter",
     pending: "Connexion…",
-    newHere: "Nouveau ? Créez vos identifiants sécurisés.",
+    newHere: "Pas encore d'accès ? Ouvrez un compte ou créez vos identifiants.",
     notice: {
       manual: "Vous êtes déconnecté.",
       expired: "Votre session a expiré. Reconnectez-vous.",
@@ -57,6 +57,45 @@ export const FR_DECK = {
     submit: "Créer mes identifiants",
     pending: "Création de vos identifiants…",
     haveOne: "Vous avez déjà des identifiants ? Utilisez-les ici.",
+  },
+  account: {
+    title: "Créer votre accès",
+    modeNew: "Nouveau client",
+    modeExisting: "Déjà une ligne",
+    subtitleNew:
+      "Quatre informations sur vous. Nous créons la ligne, le forfait et votre crédit de départ.",
+    subtitleExisting:
+      "Vous avez déjà une ligne chez nous. Associez-la au mot de passe de votre choix.",
+    sectionYou: "Vous",
+    sectionReach: "Où vous joindre",
+    sectionAccess: "Votre accès",
+    lineLabel: "Votre numéro chez nous",
+    submitNew: "Ouvrir mon compte",
+    submitExisting: "Créer mes identifiants",
+    pendingNew: "Ouverture de votre compte…",
+    pendingExisting: "Création de vos identifiants…",
+    haveOne: "Vous avez déjà un accès ? Connectez-vous.",
+  },
+  register: {
+    title: "Ouvrez votre compte",
+    subtitle:
+      "Quatre informations sur vous. Nous créons la ligne, le forfait et votre crédit de départ.",
+    firstNameLabel: "Prénom",
+    lastNameLabel: "Nom",
+    cinLabel: "CIN (8 chiffres)",
+    phoneLabel: "Un numéro où nous pouvons vous joindre",
+    cityLabel: "Gouvernorat",
+    cityPlaceholder: "Choisissez votre gouvernorat",
+    emailLabel: "Adresse e-mail",
+    passwordLabel: "Mot de passe (10 caractères minimum)",
+    confirmLabel: "Confirmer le mot de passe",
+    mismatch: "Ces deux mots de passe ne sont pas identiques.",
+    submit: "Ouvrir mon compte",
+    pending: "Ouverture de votre compte…",
+    citiesUnavailable:
+      "La liste des gouvernorats n'a pas pu être chargée. Réessayez dans un instant.",
+    welcome:
+      "Vous recevez une nouvelle ligne prépayée, le forfait TRANKIL et un crédit de bienvenue, utilisables immédiatement.",
   },
   assistant: {
     title: "Une assistance vocale privée, quand vous en avez besoin.",

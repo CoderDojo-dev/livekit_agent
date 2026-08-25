@@ -109,6 +109,17 @@ SPECS: tuple[Spec, ...] = (
         account_number="BA-000114", invoice_number="INV-2026-08-100114",
         invoice_total=31.200,
     ),
+    # A subscriber who has NOT claimed a portal login yet. Deliberately left
+    # without one by seed_portal_logins so the signup flow always has a subject:
+    # signup does not create a customer, it claims the login for a line that
+    # already exists, and that path needs an unclaimed line to be testable.
+    Spec(
+        national_id="70519823", first_name="Nour", last_name="Ayari",
+        email="shoaiebsaad1213+nour@gmail.com", phone=PHONE_A, language="fr",
+        msisdn="+21625604193", city="Ariana", region="Ariana",
+        plan_type="PREPAID", plan_code="TRANKIL", segment="prepaid_trankil",
+        balances=(("main", 12.400, "TND"), ("data", 2048, "MB")),
+    ),
     # An Arabic prepaid caller with a healthy balance and roaming interest.
     Spec(
         national_id="68224951", first_name="Rania", last_name="Bouzid",

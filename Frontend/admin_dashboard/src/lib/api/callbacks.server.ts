@@ -61,7 +61,7 @@ const CancelInput = z.object({
 
 export const listCallbacks = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) => {
     const result = await businessApi<{ callbacks: Callback[] }>("/api/v1/callbacks", {
       method: "GET",
@@ -92,7 +92,7 @@ export const getCallbackStats = createServerFn({ method: "GET" })
  */
 export const completeCallback = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((data: unknown) => OutcomeInput.parse(data))
+  .validator((data: unknown) => OutcomeInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<Callback>(`/api/v1/callbacks/${data.callbackId}/complete`, {
       method: "POST",
@@ -104,7 +104,7 @@ export const completeCallback = createServerFn({ method: "POST" })
 /** cancel_callback reads only `note`; `reached` is deliberately not sent. */
 export const cancelCallback = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => CancelInput.parse(data))
+  .validator((data: unknown) => CancelInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<Callback>(`/api/v1/callbacks/${data.callbackId}/cancel`, {
       method: "POST",

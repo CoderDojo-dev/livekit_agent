@@ -51,7 +51,7 @@ const ListInput = z.object({
 
 export const listDecisions = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<DecisionList>("/api/v1/decisions", {
       method: "GET",

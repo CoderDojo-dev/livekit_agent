@@ -34,11 +34,23 @@ function packageEntry(specifier: string): string {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? specifier);
 }
 
+/** Comments out, before anything looks for an import.
+ *
+ *  Prose is allowed to contain the word "from" followed by a quoted phrase, and
+ *  in this codebase it does -- a JSDoc line reading `from "we could not ask"`
+ *  was being reported as an unlisted dependency. A scanner that fails on the
+ *  file's own documentation trains people to ignore it. `//` inside a string
+ *  (a URL) can be truncated by this, which at worst hides a specifier that was
+ *  never a package name anyway. */
+function withoutComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
 function importedPackages(): Set<string> {
   const found = new Set<string>();
   const pattern = /(?:from|import)\s+["']([^"']+)["']/g;
   for (const file of sourceFiles(SRC)) {
-    const source = readFileSync(file, "utf8");
+    const source = withoutComments(readFileSync(file, "utf8"));
     for (const [, specifier] of source.matchAll(pattern)) {
       // Relative paths, the "@/" alias, and node: builtins are not packages.
       if (!specifier || /^[.@]\/|^\.|^node:/.test(specifier)) continue;

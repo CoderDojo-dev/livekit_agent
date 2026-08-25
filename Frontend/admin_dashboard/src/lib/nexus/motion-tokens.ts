@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 
 /**
@@ -44,6 +45,30 @@ export function usePrefersReducedMotion(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return true;
 
   return reported ?? false;
+}
+
+/**
+ * False during the server render and the client's hydration pass, true after.
+ *
+ * WHY THIS EXISTS — "Hydration failed because the server rendered HTML didn't
+ * match the client"
+ * ---------------------------------------------------------------------------
+ * For anything whose visibility depends on CLIENT activity. <RouteProgress> is
+ * the case that found this: it renders while the router or react-query is busy,
+ * and during SSR react-query IS busy, so the server emitted the bar with its
+ * `initial` style baked in (`style="opacity:0"`). The browser's first render
+ * has nothing in flight yet, so it rendered nothing at all — one element on the
+ * server, none on the client, and React threw out the server HTML on every full
+ * page load.
+ *
+ * Gating on this hook makes both first renders agree on NOTHING, which is also
+ * the honest answer: the server's idea of "busy" describes the server, and a
+ * loading bar is a statement about this browser.
+ */
+export function useHydrated(): boolean {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  return hydrated;
 }
 
 /**

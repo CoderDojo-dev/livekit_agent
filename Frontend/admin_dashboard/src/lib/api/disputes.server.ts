@@ -77,7 +77,7 @@ const ListInput = z.object({
 
 export const listDisputes = createServerFn({ method: "GET" })
   .middleware([requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<DisputeList>("/api/v1/disputes", {
       method: "GET",
@@ -105,7 +105,7 @@ const UpdateInput = z.object({
 
 export const updateDispute = createServerFn({ method: "POST" })
   .middleware([requireRole("superviseur")])
-  .inputValidator((data: unknown) => UpdateInput.parse(data))
+  .validator((data: unknown) => UpdateInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<Dispute>(`/api/v1/disputes/${encodeURIComponent(data.reference)}`, {
       method: "PATCH",

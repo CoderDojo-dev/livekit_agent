@@ -26,6 +26,12 @@ from tools.billing_tools import (
 from tools.escalation_tools import caller_refused_manager, escalate_to_manager
 from tools.guarded_action import execute_guarded_action
 from tools.guards import ensure_identity_verified
+from tools.ticket_tools import (
+    check_customer_tickets,
+    create_support_ticket,
+    get_ticket_state,
+    mark_ticket_resolved,
+)
 from tools.voice_flow import active_persona_tts
 
 from agents.base_agent import BaseTelecomAgent
@@ -49,6 +55,7 @@ _CORE = (
     "A recharge or a top-up is NEVER a payment: if the caller wants to add credit "
     "to their line, call route_to_account_services. You own invoices, balances due "
     "and payments; you do not own balance top-ups. "
+    "If the caller asks where a request of theirs stands, look it up rather than guessing. If a problem in YOUR domain cannot be settled on this call, offer to open a ticket so it is tracked, and if they tell you it is already settled, close it. Never raise ticketing unprompted. "
     "Always reply in {lang_name}."
 )
 
@@ -112,6 +119,7 @@ class BillingAgent(BaseTelecomAgent):
         lang_name = _LANG_NAMES[selected_language]
         super().__init__(
             core_instructions=_CORE.format(lang_name=lang_name),
+            core_factory=lambda name: _CORE.format(lang_name=name),
             capabilities={"knowledge_search"},
             chat_ctx=chat_ctx,
             tools=[
@@ -127,6 +135,10 @@ class BillingAgent(BaseTelecomAgent):
                 open_billing_dispute,
                 route_to_account_services,
                 route_to_technical,
+                check_customer_tickets,
+                get_ticket_state,
+                create_support_ticket,
+                mark_ticket_resolved,
                 escalate_to_manager,
                 caller_refused_manager,
                 build_knowledge_toolset(),

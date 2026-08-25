@@ -1,7 +1,7 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
-import { usePrefersReducedMotion } from "@/lib/nexus/motion-tokens";
+import { useHydrated, usePrefersReducedMotion } from "@/lib/nexus/motion-tokens";
 
 /**
  * The global loading bar — ported from the customer portal's TopProgress so both frontends
@@ -19,10 +19,16 @@ import { usePrefersReducedMotion } from "@/lib/nexus/motion-tokens";
  */
 export function RouteProgress() {
   const reduced = usePrefersReducedMotion();
+  const hydrated = useHydrated();
 
   const routerBusy = useRouterState({ select: (state) => state.status === "pending" });
   const queriesBusy = useIsFetching() > 0;
-  const active = routerBusy || queriesBusy;
+  // Never during SSR or hydration. react-query IS in flight while the server
+  // renders, so this used to emit a bar the browser's first render did not have,
+  // failing hydration on every full page load. Nothing is lost by waiting: the
+  // bar reports what THIS browser is waiting for, and it is waiting for nothing
+  // until it starts running.
+  const active = hydrated && (routerBusy || queriesBusy);
 
   return (
     <AnimatePresence>

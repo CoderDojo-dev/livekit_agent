@@ -41,7 +41,7 @@ export type CatalogKind = (typeof CATALOG_KINDS)[number];
 
 export const getReferenceCatalog = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { catalog?: unknown; search?: unknown };
     const catalog = typeof input.catalog === "string" ? input.catalog : "";
     const search = typeof input.search === "string" ? input.search.slice(0, 120) : "";
@@ -108,7 +108,7 @@ export const OUTAGE_SEVERITIES = ["minor", "major", "critical"] as const;
 
 export const listOutages = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { activeOnly?: unknown };
     return { activeOnly: input.activeOnly === true };
   })
@@ -132,7 +132,7 @@ const OutageCreate = z.object({
 
 export const createOutage = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => OutageCreate.parse(data))
+  .validator((data: unknown) => OutageCreate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<{ id: string }>("/api/v1/outages", {
       method: "POST",
@@ -160,7 +160,7 @@ const OutageUpdate = z.object({
 
 export const updateOutage = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => OutageUpdate.parse(data))
+  .validator((data: unknown) => OutageUpdate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<OutageEntry>(`/api/v1/outages/${encodeURIComponent(data.outageId)}`, {
       method: "PATCH",
@@ -185,7 +185,7 @@ const ProductCreate = z.object({
 
 export const createProduct = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => ProductCreate.parse(data))
+  .validator((data: unknown) => ProductCreate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<ProductEntry>("/api/v1/reference/products", {
       method: "POST",
@@ -203,7 +203,7 @@ const ProductUpdate = z.object({
 
 export const updateProduct = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => ProductUpdate.parse(data))
+  .validator((data: unknown) => ProductUpdate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<ProductEntry>(
       `/api/v1/reference/products/${encodeURIComponent(data.productCode)}`,
@@ -221,7 +221,7 @@ export const updateProduct = createServerFn({ method: "POST" })
 
 export const deleteProduct = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => z.object({ productCode: z.string().min(1) }).parse(data))
+  .validator((data: unknown) => z.object({ productCode: z.string().min(1) }).parse(data))
   .handler(async ({ data, context }) =>
     businessApi<void>(`/api/v1/reference/products/${encodeURIComponent(data.productCode)}`, {
       method: "DELETE",
@@ -239,7 +239,7 @@ const RechargeCreate = z.object({
 
 export const createRecharge = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => RechargeCreate.parse(data))
+  .validator((data: unknown) => RechargeCreate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<RechargeEntry>("/api/v1/reference/recharges", {
       method: "POST",
@@ -256,7 +256,7 @@ const RechargeUpdate = z.object({
 
 export const updateRecharge = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => RechargeUpdate.parse(data))
+  .validator((data: unknown) => RechargeUpdate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<RechargeEntry>(`/api/v1/reference/recharges/${encodeURIComponent(data.code)}`, {
       method: "PATCH",
@@ -270,7 +270,7 @@ export const updateRecharge = createServerFn({ method: "POST" })
 
 export const deleteRecharge = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => z.object({ code: z.string().min(1) }).parse(data))
+  .validator((data: unknown) => z.object({ code: z.string().min(1) }).parse(data))
   .handler(async ({ data, context }) =>
     businessApi<void>(`/api/v1/reference/recharges/${encodeURIComponent(data.code)}`, {
       method: "DELETE",
@@ -289,7 +289,7 @@ const AreaCreate = z.object({
 
 export const createGeoArea = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => AreaCreate.parse(data))
+  .validator((data: unknown) => AreaCreate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<AreaEntry>("/api/v1/reference/geo-areas", {
       method: "POST",
@@ -311,7 +311,7 @@ const AreaUpdate = z.object({
 
 export const updateGeoArea = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => AreaUpdate.parse(data))
+  .validator((data: unknown) => AreaUpdate.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<AreaEntry>(`/api/v1/reference/geo-areas/${encodeURIComponent(data.areaCode)}`, {
       method: "PATCH",
@@ -325,7 +325,7 @@ export const updateGeoArea = createServerFn({ method: "POST" })
 
 export const deleteGeoArea = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => z.object({ areaCode: z.string().min(1) }).parse(data))
+  .validator((data: unknown) => z.object({ areaCode: z.string().min(1) }).parse(data))
   .handler(async ({ data, context }) =>
     businessApi<void>(`/api/v1/reference/geo-areas/${encodeURIComponent(data.areaCode)}`, {
       method: "DELETE",

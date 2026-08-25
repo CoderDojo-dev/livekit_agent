@@ -164,7 +164,7 @@ export type CustomerServiceActions = {
 
 export const listCustomers = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as {
       search?: unknown;
       status?: unknown;
@@ -196,7 +196,7 @@ export const listCustomers = createServerFn({ method: "GET" })
 
 export const getCustomer360 = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { customerId?: unknown };
     if (typeof input.customerId !== "string") {
       throw new Error("customerId is required");
@@ -212,7 +212,7 @@ export const getCustomer360 = createServerFn({ method: "GET" })
 
 export const getCustomerLedger = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { customerId?: unknown };
     if (typeof input.customerId !== "string") {
       throw new Error("customerId is required");
@@ -228,7 +228,7 @@ export const getCustomerLedger = createServerFn({ method: "GET" })
 
 export const getCustomerServiceActions = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { customerId?: unknown };
     if (typeof input.customerId !== "string") {
       throw new Error("customerId is required");

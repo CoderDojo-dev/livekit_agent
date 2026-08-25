@@ -38,6 +38,28 @@ def normalise(language: str | None) -> str | None:
     return subtag if len(subtag) == 2 and subtag.isalpha() else None
 
 
+DEFAULT_LANGUAGE = "fr"
+
+
+def spoken_line(table: dict[str, str], language: str | None) -> str:
+    """Pick the caller's line out of a per-language table, defaulting to French.
+
+    The tables this serves (transfer lines, clarification offers, refusals) each
+    fell back on their own before, and they did not agree: some to English, some
+    to French, one indexed directly and could raise. On a platform whose default
+    language is French, an English fallback IS the "the agent suddenly answered in
+    another language" symptom -- the caller hears a stray English sentence in the
+    middle of a French call. One fallback, stated once, and it is the default.
+
+    KeyError is still possible, deliberately: it means the table is missing French
+    itself, which is a coding error rather than a caller-facing situation.
+    """
+    code = normalise(language)
+    if code is not None and code in table:
+        return table[code]
+    return table[DEFAULT_LANGUAGE]
+
+
 def resolve_session_language(
     *,
     supported: list[str],

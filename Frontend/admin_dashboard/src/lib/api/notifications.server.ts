@@ -33,7 +33,7 @@ const ListInput = z.object({
 
 export const listNotifications = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<NotificationIndex>("/api/v1/notifications", {
       method: "GET",

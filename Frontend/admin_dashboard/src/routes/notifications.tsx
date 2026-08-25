@@ -127,9 +127,9 @@ function NotificationsPage() {
            * not exist. A caption that contradicts the table is worse than no caption: it sends
            * someone to the provider console to look up an answer already on their screen. */}
           <NoteBanner className="mt-sp-7">
-            One row per send attempt, logged by the notification-service. Queued means the
-            provider accepted the message; sent means it confirmed delivery. A failed send shows
-            the reason the provider gave.
+            One row per send attempt, logged by the notification-service. Queued means the provider
+            accepted the message; sent means it confirmed delivery. A failed send shows the reason
+            the provider gave.
             {!timeZone && !coverageQuery.isPending ? " Times in UTC." : null}
           </NoteBanner>
         </Card>

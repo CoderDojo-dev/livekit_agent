@@ -41,7 +41,7 @@ const ListInput = z.object({
 
 export const listTickets = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<TicketIndex>("/api/v1/tickets", {
       method: "GET",
@@ -92,7 +92,7 @@ const AdminUpdateInput = z
 
 export const adminUpdateTicket = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => AdminUpdateInput.parse(data))
+  .validator((data: unknown) => AdminUpdateInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<TicketRow & { admin_note?: string | null }>(
       `/api/v1/tickets/${encodeURIComponent(data.ticketId)}`,

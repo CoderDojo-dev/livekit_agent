@@ -7,6 +7,7 @@ been tried.
 """
 from __future__ import annotations
 
+from config.language_policy import spoken_line
 from livekit.agents import Agent, RunContext, function_tool
 
 from tools.escalation_policy import decide
@@ -71,7 +72,7 @@ async def request_clarification(
                 user_data.offer_count += 1
                 return _OFFER_FIRST.get(language, _OFFER_FIRST["fr"])
         if trigger == "clarify_fail":
-            return _OFFER_CLARIFY.get(language, _OFFER_CLARIFY["en"])
+            return spoken_line(_OFFER_CLARIFY, language)
         return await escalate_to_manager(context, reason=trigger, caller_agreed=False)
 
     normalized = (question or "").strip()

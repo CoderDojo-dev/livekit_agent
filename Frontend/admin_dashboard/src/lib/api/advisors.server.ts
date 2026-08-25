@@ -59,7 +59,7 @@ export type AdvisorUpdateInput = z.infer<typeof UpdateInput>;
 
 export const listAdvisors = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) => {
     const res = await businessApi<{ advisors: Advisor[] }>("/api/v1/advisors", {
       method: "GET",
@@ -71,7 +71,7 @@ export const listAdvisors = createServerFn({ method: "GET" })
 
 export const createAdvisor = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => CreateInput.parse(data))
+  .validator((data: unknown) => CreateInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<Advisor>("/api/v1/advisors", {
       method: "POST",
@@ -82,7 +82,7 @@ export const createAdvisor = createServerFn({ method: "POST" })
 
 export const updateAdvisor = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => UpdateInput.parse(data))
+  .validator((data: unknown) => UpdateInput.parse(data))
   .handler(async ({ data, context }) => {
     const { id, ...patch } = data;
     return businessApi<Advisor>(`/api/v1/advisors/${encodeURIComponent(id)}`, {
@@ -94,7 +94,7 @@ export const updateAdvisor = createServerFn({ method: "POST" })
 
 export const deleteAdvisor = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => IdInput.parse(data))
+  .validator((data: unknown) => IdInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<{ deleted: boolean; advisor_id: string }>(
       `/api/v1/advisors/${encodeURIComponent(data.id)}`,

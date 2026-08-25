@@ -94,6 +94,7 @@ class BaseTelecomAgent(Agent):
         core_instructions: str | None = None,
         capabilities: Iterable[str] = (),
         tools=None,
+        core_factory=None,
         **kwargs,
     ) -> None:
         """Single funnel for persona construction.
@@ -137,6 +138,11 @@ class BaseTelecomAgent(Agent):
         # Exposed for tests and runtime diagnostics; not used by the SDK.
         self._capabilities = capability_names
         self._available_tool_names = available
+        # How to rebuild this persona's core prose in another language. Held so a
+        # mid-call language switch can REGENERATE the instruction block instead of
+        # editing the finished one -- see instructions_for_language below.
+        self._core_factory = core_factory
+        self._tts_provided = kwargs.get("tts") is not None
 
         language = kwargs.pop("language", None)
         super().__init__(
@@ -149,6 +155,41 @@ class BaseTelecomAgent(Agent):
             selected = language if language in _LANG_MAP else "fr"
             self._language = selected
             self._lang_name = _LANG_MAP[selected]
+
+    def instructions_for_language(self, lang_name: str) -> str | None:
+        """This persona's full instruction block, rebuilt in ``lang_name``.
+
+        WHY REBUILD RATHER THAN EDIT
+        switch_spoken_language used to translate the live block by string
+        replacement:
+
+            for _code, name in _MAP.items():
+                current = current.replace(name, _MAP[norm])
+
+        which rewrites EVERY occurrence of "French", "Arabic" and "English"
+        anywhere in the prompt, including the ones that are not the persona's
+        spoken language. After a single switch to Arabic the language policy read
+        "if the caller asks to continue in Arabic, Arabic, or Arabic" -- so the
+        caller could never ask to switch back -- and the knowledge abstention rule
+        read 'reply in Arabic: "Je n\'ai pas cette information."', pairing an
+        Arabic instruction with French text. A prompt that contradicts itself
+        about which language to speak is exactly what makes a model answer in a
+        third one.
+
+        Regenerating from the template cannot corrupt anything: it produces the
+        same block the constructor would have produced had the call started in
+        this language.
+
+        Returns None when the persona did not supply a factory, in which case the
+        caller must leave the instructions ALONE rather than fall back to editing.
+        """
+        if self._core_factory is None:
+            return None
+        return build_persona_instructions(
+            self._core_factory(lang_name),
+            self._available_tool_names,
+            tts_provided=self._tts_provided,
+        )
 
     async def on_exit(self) -> None:
         """Release this persona's voice when it stops being the active agent.

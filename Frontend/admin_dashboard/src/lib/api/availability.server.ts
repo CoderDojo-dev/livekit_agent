@@ -83,7 +83,7 @@ const DeleteTimeOffInput = z.object({
 
 export const getCoverage = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => CoverageInput.parse(data))
+  .validator((data: unknown) => CoverageInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<CoverageReport>("/api/v1/advisors/coverage", {
       method: "GET",
@@ -94,7 +94,7 @@ export const getCoverage = createServerFn({ method: "GET" })
 
 export const getAdvisorWeek = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => AdvisorIdInput.parse(data))
+  .validator((data: unknown) => AdvisorIdInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<AdvisorWeek>(
       `/api/v1/advisors/${encodeURIComponent(data.advisorId)}/schedule`,
@@ -104,7 +104,7 @@ export const getAdvisorWeek = createServerFn({ method: "GET" })
 
 export const replaceSchedule = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => ReplaceScheduleInput.parse(data))
+  .validator((data: unknown) => ReplaceScheduleInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<{ advisor_id: string; shifts: Shift[] }>(
       `/api/v1/advisors/${encodeURIComponent(data.advisorId)}/schedule`,
@@ -114,7 +114,7 @@ export const replaceSchedule = createServerFn({ method: "POST" })
 
 export const createTimeOff = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => CreateTimeOffInput.parse(data))
+  .validator((data: unknown) => CreateTimeOffInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<TimeOff>(`/api/v1/advisors/${encodeURIComponent(data.advisorId)}/time-off`, {
       method: "POST",
@@ -129,7 +129,7 @@ export const createTimeOff = createServerFn({ method: "POST" })
 
 export const deleteTimeOff = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((data: unknown) => DeleteTimeOffInput.parse(data))
+  .validator((data: unknown) => DeleteTimeOffInput.parse(data))
   .handler(async ({ data, context }) => {
     return businessApi<{ deleted: boolean; time_off_id: string }>(
       `/api/v1/advisors/time-off/${encodeURIComponent(data.timeOffId)}`,

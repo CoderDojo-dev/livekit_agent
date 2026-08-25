@@ -52,6 +52,19 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
             "make_payment",
             "request_payment_deferral",
             "open_billing_dispute",
+            # Read AND settle a ticket in its OWN domain. Before this, neither
+            # persona had any ticket tool: a caller asking where their billing
+            # request stood was told "I cannot check that", and an unresolved
+            # billing problem had to be routed to the TECHNICAL department purely
+            # so that somebody could open a ticket for it.
+            #
+            # Deliberately NOT update/delete, and deliberately not on Triage:
+            # correcting or withdrawing a ticket stays with TechnicalAgent, and
+            # Triage remains read-only (see ticketing_v61_checks P3.3).
+            "check_customer_tickets",
+            "get_ticket_state",
+            "create_support_ticket",
+            "mark_ticket_resolved",
             "route_to_account_services",
             "route_to_technical",
             "escalate_to_manager",
@@ -67,6 +80,19 @@ PERSONA_TOOLSETS: dict[str, frozenset[str]] = {
             "top_up",
             "get_recharge_history",
             "toggle_roaming",
+            # Read AND settle a ticket in its OWN domain. Before this, neither
+            # persona had any ticket tool: a caller asking where their billing
+            # request stood was told "I cannot check that", and an unresolved
+            # billing problem had to be routed to the TECHNICAL department purely
+            # so that somebody could open a ticket for it.
+            #
+            # Deliberately NOT update/delete, and deliberately not on Triage:
+            # correcting or withdrawing a ticket stays with TechnicalAgent, and
+            # Triage remains read-only (see ticketing_v61_checks P3.3).
+            "check_customer_tickets",
+            "get_ticket_state",
+            "create_support_ticket",
+            "mark_ticket_resolved",
             "get_balance_summary",
             "get_invoice_summary",
             "route_to_billing",

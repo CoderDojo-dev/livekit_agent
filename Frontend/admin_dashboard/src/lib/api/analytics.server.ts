@@ -61,7 +61,7 @@ export const getSystemOverview = createServerFn({ method: "GET" })
 
 export const getAnalyticsTrend = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const days = Number((raw as { days?: unknown })?.days ?? 7);
     return { days: [7, 14, 30].includes(days) ? days : 7 };
   })

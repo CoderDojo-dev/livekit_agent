@@ -89,7 +89,7 @@ export const getSession = createServerFn({ method: "GET" }).handler(
 );
 
 export const login = createServerFn({ method: "POST" })
-  .inputValidator((data: { email: string; password: string }) => {
+  .validator((data: { email: string; password: string }) => {
     if (typeof data?.email !== "string" || typeof data?.password !== "string") {
       throw new ApiError(400, "Email and password are required", "login");
     }
@@ -125,7 +125,7 @@ type SignupResponse = {
 };
 
 export const signup = createServerFn({ method: "POST" })
-  .inputValidator((data: { email: string; password: string; cin: string; msisdn: string }) => {
+  .validator((data: { email: string; password: string; cin: string; msisdn: string }) => {
     if (
       typeof data?.email !== "string" ||
       typeof data?.password !== "string" ||
@@ -165,6 +165,109 @@ export const signup = createServerFn({ method: "POST" })
       customerId: result.customer_id,
     };
 
+    await writeSessionCookie(session);
+    return session;
+  });
+
+/* -------------------------------------------------------------------------- */
+/* Opening a brand-new account                                                 */
+/*                                                                            */
+/* signup() above CLAIMS a sign-in for a line that already exists. This is the */
+/* other direction: somebody with no line at all. Everything a telecom account */
+/* needs beyond the four things a person knows about themselves -- an MSISDN,  */
+/* a plan, a starting balance -- is chosen by business-api, because a person   */
+/* cannot sensibly pick an offer before they have an account.                  */
+/* -------------------------------------------------------------------------- */
+
+export type City = {
+  code: string;
+  name_fr: string;
+  name_ar: string;
+  name_en: string;
+};
+
+/**
+ * The governorate dropdown. Unauthenticated on purpose — it is read BEFORE the
+ * account exists, so it cannot go through businessApi(), which attaches a session.
+ */
+export const listCities = createServerFn({ method: "GET" }).handler(async (): Promise<City[]> => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), serverConfig.requestTimeoutMs());
+  try {
+    const response = await fetch(`${serverConfig.businessApiUrl()}/api/v1/reference/cities`, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new ApiError(response.status, "Could not load the governorate list", "cities");
+    }
+    const body = (await response.json()) as { cities?: City[] };
+    return body.cities ?? [];
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause;
+    throw new ApiError(503, "business-api is unreachable", "cities");
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
+type RegistrationInput = {
+  firstName: string;
+  lastName: string;
+  nationalId: string;
+  contactNumber: string;
+  cityCode: string;
+  email: string;
+  password: string;
+  preferredLanguage?: string;
+};
+
+export const register = createServerFn({ method: "POST" })
+  .validator((data: RegistrationInput) => {
+    const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    const first = text(data?.firstName);
+    const last = text(data?.lastName);
+    const cin = text(data?.nationalId).replace(/\D/g, "");
+    const phone = text(data?.contactNumber).replace(/[^\d+]/g, "");
+    const city = text(data?.cityCode);
+    const email = text(data?.email).toLowerCase();
+    const password = typeof data?.password === "string" ? data.password : "";
+
+    /* Shape only. Whether a CIN or a governorate actually exists is business-api's
+       answer to give — duplicating that judgement here would let the two drift. */
+    if (!first || !last) throw new ApiError(400, "Give your first and last name", "register");
+    if (cin.length !== 8) throw new ApiError(400, "A CIN has 8 digits", "register");
+    if (!phone) throw new ApiError(400, "Give a phone number", "register");
+    if (!city) throw new ApiError(400, "Choose your governorate", "register");
+    if (!email.includes("@")) throw new ApiError(400, "Give a valid email address", "register");
+    if (!password) throw new ApiError(400, "Choose a password", "register");
+
+    return {
+      first_name: first,
+      last_name: last,
+      national_id: cin,
+      contact_number: phone,
+      city_code: city,
+      email,
+      password,
+      preferred_language: text(data?.preferredLanguage) || "fr",
+    };
+  })
+  .handler(async ({ data }): Promise<ClientSession> => {
+    const result = await postCredential<SignupResponse>("/api/v1/auth/register", data);
+
+    assertClient(result, "/api/v1/auth/register");
+
+    const session: ClientSession = {
+      sub: result.email,
+      role: "client",
+      exp: Math.floor(new Date(result.expires_at).getTime() / 1000),
+      token: result.token,
+      customerId: result.customer_id,
+    };
+
+    // Signed in straight away: making somebody who just typed a password type it
+    // again is a needless step, and the backend already issued the token.
     await writeSessionCookie(session);
     return session;
   });

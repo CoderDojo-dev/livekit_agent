@@ -59,6 +59,7 @@ class TriageAgent(BaseTelecomAgent):
         # block on every persona would spend tokens to tell the model what it just read.
         super().__init__(
             core_instructions=_INSTRUCTIONS.format(language=lang_name) + memory_brief,
+            core_factory=lambda name: _INSTRUCTIONS.format(language=name) + memory_brief,
             capabilities={"knowledge_search"},
             tools=[
                 request_clarification,

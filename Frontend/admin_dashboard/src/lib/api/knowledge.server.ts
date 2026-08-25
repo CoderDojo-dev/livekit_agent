@@ -222,7 +222,7 @@ export const knowledgeHealth = createServerFn({ method: "GET" })
 /** Upload a source document and index it. administrateur — it changes what the agent tells customers. */
 export const uploadDocument = createServerFn({ method: "POST" })
   .middleware([requireRole("administrateur")])
-  .inputValidator((data: unknown) => UploadInput.parse(data))
+  .validator((data: unknown) => UploadInput.parse(data))
   .handler(async ({ data }) => {
     const bytes = base64ToBytes(data.fileBase64);
     const file = new File([toBlobPart(bytes)], data.fileName, {
@@ -249,7 +249,7 @@ function toBlobPart(bytes: Uint8Array): BlobPart {
 /** Purge a source from records, index, and storage bucket. POST at the CSRF layer (F20). */
 export const purgeDocument = createServerFn({ method: "POST" })
   .middleware([requireRole("administrateur")])
-  .inputValidator((data: unknown) => PurgeInput.parse(data))
+  .validator((data: unknown) => PurgeInput.parse(data))
   .handler(async ({ data }) => {
     // F7 — encode per segment, preserving the slashes the :path converter needs.
     const sourcePath = data.source.split("/").map(encodeURIComponent).join("/");
@@ -262,7 +262,7 @@ export const purgeDocument = createServerFn({ method: "POST" })
 /** Retrieval probe (F16). POST but non-mutating — a strict query, never cached. */
 export const probeSearch = createServerFn({ method: "POST" })
   .middleware([requireRole("superviseur")])
-  .inputValidator((data: unknown) => SearchInputSchema.parse(data))
+  .validator((data: unknown) => SearchInputSchema.parse(data))
   .handler(async ({ data }) => {
     return knowledgeApi<ProbeResult>("/search", {
       method: "POST",

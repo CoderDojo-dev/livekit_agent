@@ -1,52 +1,158 @@
-import { useState } from "react";
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Link } from "@tanstack/react-router";
-import { Button, Card } from "@/components/portal/primitives";
-import { signup } from "@/lib/api/auth.server";
+/**
+ * THE account page. One form, two ways in.
+ *
+ * There were briefly two of these: /signup (claim a sign-in for a line you
+ * already have) and /register (become a customer). They asked for a CIN, a
+ * phone, an email and a password each, so from the outside they were the same
+ * form twice, and the login screen offered both links stacked together. The two
+ * operations really are different -- one creates a customer, the other links a
+ * password to a customer who exists -- but that is a difference of ONE choice,
+ * not of two pages. The choice is now a segmented control at the top, and
+ * /register redirects here.
+ */
+import { useEffect, useId, useMemo, useState } from "react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { Button, Card, SectionLabel, Segmented } from "@/components/portal/primitives";
+import { listCities, register, signup, type City } from "@/lib/api/auth.server";
 import { errorMessage } from "@/lib/api/errors";
 import { useCopy, pageTitle } from "@/lib/copy";
+import { usePreferences } from "@/lib/preferences";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({
     meta: [
-      { title: pageTitle("Create your sign-in") },
-      { name: "description", content: "Secure your self-service access with a portal password." },
+      { title: pageTitle("Create your access") },
+      {
+        name: "description",
+        content: "Open a new account, or claim a sign-in for the line you already have.",
+      },
     ],
   }),
-  component: SignupPage,
+  component: AccountPage,
 });
 
-function SignupPage() {
+type Mode = "new" | "existing";
+
+/** The governorate name in the reader's own language, never a bare code. */
+function cityName(city: City, locale: string): string {
+  if (locale === "ar") return city.name_ar || city.name_fr || city.name_en;
+  if (locale === "en") return city.name_en || city.name_fr || city.name_ar;
+  return city.name_fr || city.name_en || city.name_ar;
+}
+
+const FIELD_BASE =
+  "focus-ring t-ui-regular h-10 w-full rounded-r-2 border bg-surface-2 px-sp-5 text-ink-1 " +
+  "placeholder:text-ink-5 transition-colors duration-200";
+
+/**
+ * One field, one shape. Every input on this page goes through here so the label,
+ * the hint, the invalid state and the id wiring cannot drift between them -- the
+ * previous version repeated the same twelve-line <label> block eight times.
+ */
+function Field({
+  label,
+  hint,
+  invalid = false,
+  wide = false,
+  children,
+}: {
+  label: string;
+  hint?: string | undefined;
+  invalid?: boolean;
+  wide?: boolean;
+  children: (props: { id: string; className: string; "aria-invalid": boolean }) => React.ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={wide ? "flex flex-col gap-sp-3 sm:col-span-2" : "flex flex-col gap-sp-3"}>
+      <label htmlFor={id} className="t-label text-ink-4">
+        {label}
+      </label>
+      {children({
+        id,
+        className: `${FIELD_BASE} ${invalid ? "border-stroke-ink" : "border-stroke-default"}`,
+        "aria-invalid": invalid,
+      })}
+      {hint ? <span className="t-caption text-ink-5">{hint}</span> : null}
+    </div>
+  );
+}
+
+function AccountPage() {
   const copy = useCopy();
   const router = useRouter();
+  const { locale } = usePreferences();
+
+  const [mode, setMode] = useState<Mode>("new");
+  const isNew = mode === "new";
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [cin, setCin] = useState("");
+  const [phone, setPhone] = useState("");
+  const [cityCode, setCityCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [cin, setCin] = useState("");
-  const [phone, setPhone] = useState("");
+
+  const [cities, setCities] = useState<City[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
+
+  // Only the new-customer path needs the governorate list, so it is not fetched
+  // for somebody who only came here to claim a sign-in.
+  useEffect(() => {
+    if (!isNew || cities !== null) return;
+    let cancelled = false;
+    listCities()
+      .then((loaded) => {
+        if (!cancelled) setCities(loaded);
+      })
+      // An empty list, not null: null means "still loading", and a dropdown stuck
+      // on loading forever is worse than one that admits it could not load.
+      .catch(() => {
+        if (!cancelled) setCities([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isNew, cities]);
+
+  const mismatch = confirm.length > 0 && password !== confirm;
+
+  const options = useMemo(
+    () => [copy.account.modeNew, copy.account.modeExisting] as const,
+    [copy.account.modeExisting, copy.account.modeNew],
+  );
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password !== confirm) {
-      setError(copy.signup.mismatch);
+      setError(copy.register.mismatch);
       return;
     }
     setPending(true);
     setError(null);
     try {
-      await signup({
-        data: {
-          email,
-          password,
-          cin,
-          msisdn: phone,
-        },
-      });
+      if (isNew) {
+        await register({
+          data: {
+            firstName,
+            lastName,
+            nationalId: cin,
+            contactNumber: phone,
+            cityCode,
+            email,
+            password,
+            // The language they are reading the form in becomes the language the
+            // assistant greets them in and their notifications arrive in.
+            preferredLanguage: locale,
+          },
+        });
+      } else {
+        await signup({ data: { email, password, cin, msisdn: phone } });
+      }
       await router.invalidate();
-      // Until Cookbook 5 lands, /assistant is a scripted demo, while /profile
-      // is the one screen already backed by real data. Reverted in Cookbook 5.
       await router.navigate({ to: "/profile" });
     } catch (caught) {
       setError(caught);
@@ -54,91 +160,198 @@ function SignupPage() {
     }
   }
 
-  const inputClass =
-    "focus-ring t-ui-regular inline-flex h-9 w-full rounded-r-2 border border-stroke-default bg-surface-2 px-sp-5 text-ink-1 placeholder:text-ink-5";
-
   return (
-    <div className="flex min-h-screen items-center justify-center px-sp-8 py-sp-10">
-      <Card className="w-full max-w-[420px]">
-        <div className="mb-sp-7 text-center">
-          <h1 className="t-title-3 text-ink-1">{copy.signup.title}</h1>
-          <p className="t-caption mt-sp-2 text-ink-4">{copy.signup.subtitle}</p>
+    <div className="flex min-h-screen items-start justify-center px-sp-5 py-sp-8 sm:items-center sm:px-sp-8 sm:py-sp-10">
+      <Card inset={false} className="w-full max-w-[560px] p-sp-6 sm:p-sp-8">
+        <div className="mb-sp-7 flex flex-col items-center gap-sp-4 text-center">
+          <h1 className="t-title-3 text-ink-1">{copy.account.title}</h1>
+          <Segmented
+            options={options}
+            value={isNew ? copy.account.modeNew : copy.account.modeExisting}
+            onChange={(chosen) => {
+              setMode(chosen === copy.account.modeNew ? "new" : "existing");
+              setError(null);
+            }}
+            label={copy.account.title}
+          />
+          <p className="t-caption max-w-[42ch] text-ink-4">
+            {isNew ? copy.account.subtitleNew : copy.account.subtitleExisting}
+          </p>
         </div>
 
-        <form onSubmit={onSubmit} className="flex flex-col gap-sp-5">
-          <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">{copy.login.emailLabel}</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              autoComplete="username"
-              required
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">{copy.signup.cinLabel}</span>
-            <input
-              type="text"
-              value={cin}
-              onChange={(event) => setCin(event.target.value)}
-              autoComplete="off"
-              inputMode="numeric"
-              required
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">{copy.signup.passwordLabel}</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password"
-              minLength={10}
-              required
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">{copy.signup.confirmLabel}</span>
-            <input
-              type="password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              autoComplete="new-password"
-              minLength={10}
-              required
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-sp-3">
-            <span className="t-label text-ink-4">{copy.signup.phoneLabel}</span>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              autoComplete="tel"
-              required
-              className={inputClass}
-            />
-          </label>
+        <form onSubmit={onSubmit} className="flex flex-col gap-sp-7">
+          {isNew ? (
+            <section className="flex flex-col gap-sp-5">
+              <SectionLabel>{copy.account.sectionYou}</SectionLabel>
+              <div className="grid grid-cols-1 gap-sp-5 sm:grid-cols-2">
+                <Field label={copy.register.firstNameLabel}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="text"
+                      value={firstName}
+                      onChange={(event) => setFirstName(event.target.value)}
+                      autoComplete="given-name"
+                      required
+                    />
+                  )}
+                </Field>
+                <Field label={copy.register.lastNameLabel}>
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="text"
+                      value={lastName}
+                      onChange={(event) => setLastName(event.target.value)}
+                      autoComplete="family-name"
+                      required
+                    />
+                  )}
+                </Field>
+              </div>
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-sp-5">
+            <SectionLabel>{copy.account.sectionReach}</SectionLabel>
+            <div className="grid grid-cols-1 gap-sp-5 sm:grid-cols-2">
+              <Field label={isNew ? copy.register.cinLabel : copy.signup.cinLabel}>
+                {(props) => (
+                  <input
+                    {...props}
+                    type="text"
+                    value={cin}
+                    onChange={(event) => setCin(event.target.value.replace(/\D/g, ""))}
+                    autoComplete="off"
+                    inputMode="numeric"
+                    maxLength={isNew ? 8 : 4}
+                    required
+                  />
+                )}
+              </Field>
+              <Field label={isNew ? copy.register.phoneLabel : copy.account.lineLabel}>
+                {(props) => (
+                  <input
+                    {...props}
+                    type="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    autoComplete="tel"
+                    placeholder="+216 …"
+                    required
+                  />
+                )}
+              </Field>
+              {isNew ? (
+                <Field
+                  label={copy.register.cityLabel}
+                  wide
+                  hint={
+                    cities !== null && cities.length === 0
+                      ? copy.register.citiesUnavailable
+                      : undefined
+                  }
+                >
+                  {(props) => (
+                    <select
+                      {...props}
+                      value={cityCode}
+                      onChange={(event) => setCityCode(event.target.value)}
+                      disabled={cities === null}
+                      required
+                    >
+                      <option value="" disabled>
+                        {copy.register.cityPlaceholder}
+                      </option>
+                      {(cities ?? []).map((city) => (
+                        <option key={city.code} value={city.code}>
+                          {cityName(city, locale)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              ) : null}
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-sp-5">
+            <SectionLabel>{copy.account.sectionAccess}</SectionLabel>
+            <div className="grid grid-cols-1 gap-sp-5 sm:grid-cols-2">
+              <Field label={copy.register.emailLabel} wide>
+                {(props) => (
+                  <input
+                    {...props}
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    autoComplete="username"
+                    required
+                  />
+                )}
+              </Field>
+              <Field label={copy.register.passwordLabel}>
+                {(props) => (
+                  <input
+                    {...props}
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="new-password"
+                    minLength={10}
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                label={copy.register.confirmLabel}
+                invalid={mismatch}
+                hint={mismatch ? copy.register.mismatch : undefined}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    type="password"
+                    value={confirm}
+                    onChange={(event) => setConfirm(event.target.value)}
+                    autoComplete="new-password"
+                    minLength={10}
+                    required
+                  />
+                )}
+              </Field>
+            </div>
+          </section>
+
+          {isNew ? (
+            <p className="t-caption rounded-r-2 border border-stroke-subtle bg-surface-2 px-sp-5 py-sp-4 text-ink-3">
+              {copy.register.welcome}
+            </p>
+          ) : null}
 
           {error ? (
-            <p role="alert" className="t-caption text-ink-1">
+            <p
+              role="alert"
+              className="t-caption rounded-r-2 border border-stroke-ink bg-surface-2 px-sp-5 py-sp-4 text-ink-1"
+            >
               {errorMessage(error)}
             </p>
           ) : null}
 
-          <Button type="submit" variant="primary" className="mt-sp-2 w-full" disabled={pending}>
-            {pending ? copy.signup.pending : copy.signup.submit}
+          <Button type="submit" variant="primary" className="w-full" disabled={pending || mismatch}>
+            {pending
+              ? isNew
+                ? copy.account.pendingNew
+                : copy.account.pendingExisting
+              : isNew
+                ? copy.account.submitNew
+                : copy.account.submitExisting}
           </Button>
         </form>
 
         <div className="mt-sp-7 border-t border-stroke-subtle pt-sp-6 text-center">
           <Link to="/login" className="t-caption text-ink-3 hover:text-ink-1">
-            {copy.signup.haveOne}
+            {copy.account.haveOne}
           </Link>
         </div>
       </Card>

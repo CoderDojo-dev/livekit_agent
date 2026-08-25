@@ -13,6 +13,12 @@ from tools.account_tools import change_plan, get_plan_details, toggle_roaming, t
 from tools.billing_tools import get_balance_summary, get_invoice_summary
 from tools.escalation_tools import caller_refused_manager, escalate_to_manager
 from tools.technical_tools import get_recharge_history
+from tools.ticket_tools import (
+    check_customer_tickets,
+    create_support_ticket,
+    get_ticket_state,
+    mark_ticket_resolved,
+)
 
 from agents.base_agent import BaseTelecomAgent
 
@@ -28,6 +34,7 @@ _CORE = (
     "get_invoice_summary and do NOT transfer the caller. Only a PAYMENT or a "
     "DEFERRAL requires route_to_billing. If the "
     "caller is upset or asks for a human, call escalate_to_manager. "
+    "If the caller asks where a request of theirs stands, look it up rather than guessing. If a problem in YOUR domain cannot be settled on this call, offer to open a ticket so it is tracked, and if they tell you it is already settled, close it. Never raise ticketing unprompted. "
     "Keep replies short."
 )
 
@@ -42,6 +49,7 @@ class AccountServicesAgent(BaseTelecomAgent):
         lang_name = _LANG_NAMES[selected_language]
         super().__init__(
             core_instructions=_CORE.format(lang_name=lang_name),
+            core_factory=lambda name: _CORE.format(lang_name=name),
             capabilities={"knowledge_search"},
             chat_ctx=chat_ctx,
             tools=[
@@ -54,6 +62,10 @@ class AccountServicesAgent(BaseTelecomAgent):
                 get_invoice_summary,
                 route_to_billing,
                 route_to_technical,
+                check_customer_tickets,
+                get_ticket_state,
+                create_support_ticket,
+                mark_ticket_resolved,
                 escalate_to_manager,
                 caller_refused_manager,
                 build_knowledge_toolset(),

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as PortalRouteImport } from './routes/_portal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as PortalAboutRouteImport } from './routes/_portal/about'
 import { Route as PortalActivityRouteImport } from './routes/_portal/activity'
@@ -42,6 +43,11 @@ const LoginRoute = LoginRouteImport.update({
 const LogoutRoute = LogoutRouteImport.update({
   id: '/logout',
   path: '/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -104,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/register': typeof RegisterRoute
   '/signup': typeof SignupRoute
   '/about': typeof PortalAboutRoute
   '/activity': typeof PortalActivityRoute
@@ -120,6 +127,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/register': typeof RegisterRoute
   '/signup': typeof SignupRoute
   '/about': typeof PortalAboutRoute
   '/activity': typeof PortalActivityRoute
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/_portal': typeof PortalRouteWithChildren
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/register': typeof RegisterRoute
   '/signup': typeof SignupRoute
   '/_portal/about': typeof PortalAboutRoute
   '/_portal/activity': typeof PortalActivityRoute
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/logout'
+    | '/register'
     | '/signup'
     | '/about'
     | '/activity'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/logout'
+    | '/register'
     | '/signup'
     | '/about'
     | '/activity'
@@ -189,6 +200,7 @@ export interface FileRouteTypes {
     | '/_portal'
     | '/login'
     | '/logout'
+    | '/register'
     | '/signup'
     | '/_portal/about'
     | '/_portal/activity'
@@ -207,6 +219,7 @@ export interface RootRouteChildren {
   PortalRoute: typeof PortalRouteWithChildren
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
+  RegisterRoute: typeof RegisterRoute
   SignupRoute: typeof SignupRoute
 }
 
@@ -238,6 +251,13 @@ declare module '@tanstack/react-router' {
       path: '/logout'
       fullPath: '/logout'
       preLoaderRoute: typeof LogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -354,6 +374,7 @@ const rootRouteChildren: RootRouteChildren = {
   PortalRoute: PortalRouteWithChildren,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
+  RegisterRoute: RegisterRoute,
   SignupRoute: SignupRoute,
 }
 export const routeTree = rootRouteImport

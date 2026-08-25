@@ -49,7 +49,7 @@ const ActionInput = z.object({
 /** GET /api/v1/policy/verdicts — session_id is a required QUERY param, not a path segment. */
 export const listSessionVerdicts = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => VerdictInput.parse(data))
+  .validator((data: unknown) => VerdictInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<SessionVerdictList>("/api/v1/policy/verdicts", {
       method: "GET",
@@ -61,7 +61,7 @@ export const listSessionVerdicts = createServerFn({ method: "GET" })
 /** GET /api/v1/actions — whole-ledger scan for one status, newest first. */
 export const listLedgerActions = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ActionInput.parse(data))
+  .validator((data: unknown) => ActionInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<LedgerActionList>("/api/v1/actions", {
       method: "GET",

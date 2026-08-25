@@ -6,6 +6,7 @@ import logging
 
 from agents.domains import skill_tag_for_persona
 from agents.manager_agent import ManagerAgent
+from config.language_policy import spoken_line
 from livekit.agents import Agent, RunContext, function_tool
 
 from observability_kit import incr_escalation
@@ -119,10 +120,10 @@ async def escalate_to_manager(
     ):
         language = _resolve_language(context)
         if getattr(user_data, "user_refused_manager", False):
-            return _KEEP_HELPING.get(language, _KEEP_HELPING["en"])
+            return spoken_line(_KEEP_HELPING, language)
         if getattr(user_data, "offer_count", 0) >= _MAX_OFFERS:
             logger.info("escalation hard-failure (reason=%s, offers exhausted)", trigger or "unspecified")
-            return _HARD_FAILURE.get(language, _HARD_FAILURE["en"])
+            return spoken_line(_HARD_FAILURE, language)
         user_data.offer_count += 1
         logger.info("escalation deferred (reason=%s, offer %d/%d)",
                      trigger or "unspecified", user_data.offer_count, _MAX_OFFERS)
@@ -166,7 +167,7 @@ async def escalate_to_manager(
     return await handoff_with_message(
         context,
         next_agent,
-        _MANAGER_LINES[_resolve_language(context)],
+        spoken_line(_MANAGER_LINES, _resolve_language(context)),
         language=_resolve_language(context),
         loop_guard=False,
     )
@@ -181,4 +182,4 @@ async def caller_refused_manager(context: RunContext) -> str:
     user_data.should_offer_escalation = False
     language = _resolve_language(context)
     logger.info("caller refused manager; will not offer again")
-    return _KEEP_HELPING.get(language, _KEEP_HELPING["en"])
+    return spoken_line(_KEEP_HELPING, language)

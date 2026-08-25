@@ -55,7 +55,7 @@ export const runIntegrityReport = createServerFn({ method: "POST" })
 
 export const listAuditEntries = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { beforeSeq?: number; eventType?: string };
     return {
       beforeSeq: typeof input.beforeSeq === "number" ? input.beforeSeq : undefined,
@@ -79,7 +79,7 @@ export const listAuditEntries = createServerFn({ method: "GET" })
  */
 export const runRetention = createServerFn({ method: "POST" })
   .middleware([authedMiddleware, requireRole("administrateur")])
-  .inputValidator((raw: unknown) => {
+  .validator((raw: unknown) => {
     const input = (raw ?? {}) as { retentionDays?: unknown; dryRun?: unknown };
     const days = Number(input.retentionDays);
     if (!Number.isInteger(days) || days < 30 || days > 3650) {

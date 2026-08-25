@@ -163,12 +163,31 @@ async def switch_spoken_language(context: RunContext, new_language: str) -> dict
         # chat_ctx.messages[0].content mutation was a guaranteed no-op:
         # ChatContext.messages is a read-only computed list and ChatMessage.content
         # is a list (not a str), so the `isinstance(content, str)` guard never passed.
+        # REBUILD the instruction block in the new language; never edit the old
+        # one. The previous version replaced every occurrence of "French",
+        # "Arabic" and "English" anywhere in the prompt, which rewrote the
+        # language POLICY as well as the persona's own language: after one switch
+        # to Arabic it read "if the caller asks to continue in Arabic, Arabic, or
+        # Arabic", so the caller could never ask to switch back, and the
+        # abstention rule read 'reply in Arabic: "Je n'ai pas cette
+        # information."'. A prompt that contradicts itself about which language to
+        # speak is what makes a model answer in a third one.
+        #
+        # If the persona cannot rebuild itself, the instructions are LEFT ALONE:
+        # a stale-but-coherent prompt beats a corrupted one, and the STT/TTS swap
+        # above plus user_data.language already carry the switch.
         try:
-            current = getattr(agent, "instructions", "") or ""
-            if isinstance(current, str) and current:
-                for _code, name in _MAP.items():
-                    current = current.replace(name, _MAP[norm])
-                await agent.update_instructions(current)
+            rebuilt = None
+            builder = getattr(agent, "instructions_for_language", None)
+            if callable(builder):
+                rebuilt = builder(_MAP[norm])
+            if rebuilt:
+                await agent.update_instructions(rebuilt)
+            else:
+                logger.warning(
+                    "%s cannot rebuild its instructions; leaving them unchanged",
+                    type(agent).__name__,
+                )
         except Exception as exc:
             logger.debug("instruction language update skipped: %s", exc)
 

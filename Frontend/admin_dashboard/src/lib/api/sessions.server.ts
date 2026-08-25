@@ -63,7 +63,7 @@ const DetailInput = z.object({
 
 export const listSessions = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("superviseur")])
-  .inputValidator((data: unknown) => ListInput.parse(data))
+  .validator((data: unknown) => ListInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<SessionIndex>("/api/v1/sessions", {
       method: "GET",
@@ -79,7 +79,7 @@ export const listSessions = createServerFn({ method: "GET" })
 
 export const getSessionDetail = createServerFn({ method: "GET" })
   .middleware([authedMiddleware, requireRole("conseiller")])
-  .inputValidator((data: unknown) => DetailInput.parse(data))
+  .validator((data: unknown) => DetailInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<SessionDetail>(`/api/v1/sessions/${encodeURIComponent(data.sessionId)}`, {
       method: "GET",

@@ -61,7 +61,7 @@ const en = {
     subtitle: "Sign in to your self-service portal.",
     submit: "Sign in",
     pending: "Signing in…",
-    newHere: "New here? Create your secure sign-in.",
+    newHere: "No access yet? Open an account or claim your sign-in.",
     notice: {
       manual: "You are signed out.",
       expired: "Your session expired. Sign in again.",
@@ -80,6 +80,48 @@ const en = {
     submit: "Create my sign-in",
     pending: "Creating your sign-in…",
     haveOne: "Already have a sign-in? Use it here.",
+  },
+  account: {
+    /* ONE page for both ways in. There used to be two near-identical forms --
+       /signup (claim a login for a line you already have) and /register (become a
+       customer) -- each asking for a CIN, a phone, an email and a password. From
+       the outside that is the same form twice, and the login screen offered both
+       links stacked on top of each other. */
+    title: "Create your access",
+    modeNew: "New customer",
+    modeExisting: "Already have a line",
+    subtitleNew: "Four details about you. We set up the line, the plan and your starting credit.",
+    subtitleExisting: "You already have a line with us. Match it to a password you choose.",
+    sectionYou: "About you",
+    sectionReach: "Where to reach you",
+    sectionAccess: "Your sign-in",
+    lineLabel: "Your phone number with us",
+    submitNew: "Open my account",
+    submitExisting: "Create my sign-in",
+    pendingNew: "Opening your account…",
+    pendingExisting: "Creating your sign-in…",
+    haveOne: "Already have a sign-in? Sign in.",
+  },
+  register: {
+    title: "Open your account",
+    subtitle: "Four details about you. We set up the line, the plan and your starting credit.",
+    firstNameLabel: "First name",
+    lastNameLabel: "Last name",
+    cinLabel: "CIN (8 digits)",
+    phoneLabel: "A phone number we can reach you on",
+    cityLabel: "Governorate",
+    cityPlaceholder: "Choose your governorate",
+    emailLabel: "Email",
+    passwordLabel: "Password (at least 10 characters)",
+    confirmLabel: "Confirm password",
+    mismatch: "Those two passwords are not the same.",
+    submit: "Open my account",
+    pending: "Opening your account…",
+    citiesUnavailable: "The governorate list could not be loaded. Try again in a moment.",
+    /* Said before they commit, not after: a person handing over their CIN is entitled to
+       know what they get in return, and "what plan am I on" is the first thing they ask. */
+    welcome:
+      "You get a new prepaid line, the TRANKIL plan and a welcome credit, ready straight away.",
   },
   assistant: {
     title: "Private voice support, whenever you need it.",

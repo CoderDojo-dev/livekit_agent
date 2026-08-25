@@ -63,7 +63,7 @@ const UpdateRuleInput = z.object({
 
 export const createPolicyRule = createServerFn({ method: "POST" })
   .middleware([requireRole("administrateur")])
-  .inputValidator((data: unknown) => CreateRuleInput.parse(data))
+  .validator((data: unknown) => CreateRuleInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<PolicyRule>("/api/v1/reference/business-rules", {
       method: "POST",
@@ -78,7 +78,7 @@ export const createPolicyRule = createServerFn({ method: "POST" })
 
 export const updatePolicyRule = createServerFn({ method: "POST" })
   .middleware([requireRole("administrateur")])
-  .inputValidator((data: unknown) => UpdateRuleInput.parse(data))
+  .validator((data: unknown) => UpdateRuleInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<PolicyRule>(`/api/v1/reference/business-rules/${encodeURIComponent(data.ruleId)}`, {
       method: "PATCH",
@@ -92,7 +92,7 @@ export const updatePolicyRule = createServerFn({ method: "POST" })
 
 export const deletePolicyRule = createServerFn({ method: "POST" })
   .middleware([requireRole("administrateur")])
-  .inputValidator((data: unknown) => RuleIdInput.parse(data))
+  .validator((data: unknown) => RuleIdInput.parse(data))
   .handler(async ({ data, context }) =>
     businessApi<void>(`/api/v1/reference/business-rules/${encodeURIComponent(data.ruleId)}`, {
       method: "DELETE",

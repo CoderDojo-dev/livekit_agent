@@ -75,6 +75,7 @@ class ManagerAgent(BaseTelecomAgent):
         lang_name = _LANG_NAMES[selected_language]
         super().__init__(
             core_instructions=_CORE.format(lang_name=lang_name),
+            core_factory=lambda name: _CORE.format(lang_name=name),
             chat_ctx=chat_ctx,
             tools=[
                 transfer_to_human,
