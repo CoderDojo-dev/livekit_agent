@@ -59,6 +59,7 @@ class ConversationWriter:
     def _write(self, item: dict) -> None:
         from persistence.engine import session_scope
         from persistence.models.conversation import (
+            AgentToolInvocation,
             AgentUsageEvent,
             CallbackSchedule,
             CallSession,
@@ -82,6 +83,8 @@ class ConversationWriter:
                 session.add(CallbackSchedule(**row))
             elif kind == "usage":
                 session.add(AgentUsageEvent(**row))
+            elif kind == "tool_call":
+                session.add(AgentToolInvocation(**row))
             elif kind == "consent":
                 from audit_trail import PgAuditLedger
                 from persistence.models.crm import ConsentRecord
@@ -206,6 +209,41 @@ class ConversationWriter:
         if self._session_db_id is None or input_tokens < 0 or output_tokens < 0:
             return
         self._enqueue("usage", {"session_id": uuid.UUID(self._session_db_id), "agent": (agent or "UnknownAgent")[:80], "provider": provider, "model": model, "input_tokens": int(input_tokens), "output_tokens": int(output_tokens), "occurred_at": datetime.now(UTC)})
+
+    def record_tool_call(
+        self,
+        *,
+        agent: str,
+        tool_name: str,
+        succeeded: bool,
+        duration_ms: int | None = None,
+    ) -> None:
+        """Persist one finished function-tool call, attributed to the persona that ran it.
+
+        Fire-and-forget like every other writer method: it goes on the queue and
+        the drain writes it. Telemetry must never be able to delay a reply or
+        fail a call, so nothing here awaits the database and nothing raises.
+
+        ``duration_ms`` stays None when the SDK did not report both timestamps
+        (a tool raising StopResponse produces no output row). Absent, not zero --
+        zero would claim the tool answered instantly.
+        """
+        if self._session_db_id is None or not tool_name:
+            return
+        clean_duration: int | None = None
+        if isinstance(duration_ms, (int, float)) and not isinstance(duration_ms, bool):
+            clean_duration = max(0, int(duration_ms))
+        self._enqueue(
+            "tool_call",
+            {
+                "session_id": uuid.UUID(self._session_db_id),
+                "agent": (agent or "UnknownAgent")[:80],
+                "tool_name": str(tool_name)[:80],
+                "status": "succeeded" if succeeded else "failed",
+                "duration_ms": clean_duration,
+                "occurred_at": datetime.now(UTC),
+            },
+        )
 
     def finish_session(self, *, disposition=None, max_frustration=0.0, recording_consent=None) -> None:
         """Close the call record (end time, duration, disposition, peak frustration)."""

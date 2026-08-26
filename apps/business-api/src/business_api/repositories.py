@@ -4,12 +4,15 @@ from __future__ import annotations
 import os
 from datetime import UTC, datetime, time, timedelta
 
+# Aliased: `case` is already used as a loop variable elsewhere in this module.
+from sqlalchemy import case as sql_case
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from business_api.kpis import Kpis, compute_kpis
 from persistence.models.billing import Account, Invoice, Notification, Payment, PaymentPlan
 from persistence.models.conversation import (
+    AgentToolInvocation,
     AgentUsageEvent,
     CallSession,
     EscalationCase,
@@ -1708,6 +1711,175 @@ class SupervisionRepository:
             },
             "personas": persona_rows,
         }
+
+    def agent_tool_usage(self, days: int = 30) -> dict:
+        """Per-persona tool usage: which tools each agent ran, and how they went.
+
+        THREE set-based aggregations, no N+1: a per-(persona, tool) roll, a
+        per-persona daily series for the trend, and a per-tool roll for the
+        platform-wide view. Window is a UTC half-open range like agent_activity's.
+
+        ATTRIBUTION IS EXACT, unlike the call/duration rolls above. A tool call was
+        made by ONE persona and the worker recorded which; nothing is spread here.
+        See persistence.models.conversation.AgentToolInvocation for why the two
+        differ.
+
+        Latency is reported as a MEDIAN, not a mean. Tool latency is long-tailed --
+        one MCP call that waited out its timeout drags an average far past anything
+        a caller experienced -- so the median is the number that describes the
+        typical call. `duration_ms` is nullable and NULLs are excluded by
+        percentile_cont rather than counted as zero.
+        """
+        days = max(1, min(int(days), 365))
+        now = datetime.now(UTC)
+        from_day = now.date() - timedelta(days=days - 1)
+        from_ts = datetime.combine(from_day, time.min, tzinfo=UTC)
+        to_ts = now
+        day_keys = [
+            (from_day + timedelta(days=offset)).isoformat() for offset in range(days)
+        ]
+
+        succeeded = sql_case((AgentToolInvocation.status == "succeeded", 1), else_=0)
+        failed = sql_case((AgentToolInvocation.status == "failed", 1), else_=0)
+        median_ms = func.percentile_cont(0.5).within_group(
+            AgentToolInvocation.duration_ms.asc()
+        )
+        in_window = (
+            AgentToolInvocation.occurred_at >= from_ts,
+            AgentToolInvocation.occurred_at < to_ts,
+        )
+
+        pair_rows = self._s.execute(
+            select(
+                AgentToolInvocation.agent.label("persona"),
+                AgentToolInvocation.tool_name.label("tool"),
+                func.count().label("calls"),
+                func.sum(succeeded).label("succeeded"),
+                func.sum(failed).label("failed"),
+                median_ms.label("median_ms"),
+                func.max(AgentToolInvocation.occurred_at).label("last_used_at"),
+            )
+            .where(*in_window)
+            .group_by(AgentToolInvocation.agent, AgentToolInvocation.tool_name)
+        ).all()
+
+        invocation_day = func.date(func.timezone("UTC", AgentToolInvocation.occurred_at))
+        daily_rows = self._s.execute(
+            select(
+                AgentToolInvocation.agent.label("persona"),
+                invocation_day.label("day"),
+                func.count().label("calls"),
+                func.sum(failed).label("failed"),
+            )
+            .where(*in_window)
+            .group_by(AgentToolInvocation.agent, invocation_day)
+        ).all()
+
+        tool_rows = self._s.execute(
+            select(
+                AgentToolInvocation.tool_name.label("tool"),
+                func.count().label("calls"),
+                func.sum(failed).label("failed"),
+                median_ms.label("median_ms"),
+                func.count(func.distinct(AgentToolInvocation.agent)).label("agents"),
+            )
+            .where(*in_window)
+            .group_by(AgentToolInvocation.tool_name)
+        ).all()
+
+        daily_by_persona: dict[str, dict[str, dict]] = {}
+        for row in daily_rows:
+            daily_by_persona.setdefault(row.persona, {})[row.day.isoformat()] = row
+
+        pairs_by_persona: dict[str, list] = {}
+        for row in pair_rows:
+            pairs_by_persona.setdefault(row.persona, []).append(row)
+
+        personas = []
+        for persona in sorted(pairs_by_persona):
+            pairs = pairs_by_persona[persona]
+            tools = sorted(
+                (
+                    {
+                        "tool": row.tool,
+                        "calls": int(row.calls),
+                        "succeeded": int(row.succeeded or 0),
+                        "failed": int(row.failed or 0),
+                        "median_duration_ms": (
+                            int(row.median_ms) if row.median_ms is not None else None
+                        ),
+                        "last_used_at": (
+                            row.last_used_at.isoformat() if row.last_used_at else None
+                        ),
+                    }
+                    for row in pairs
+                ),
+                key=lambda entry: entry["calls"],
+                reverse=True,
+            )
+            per_day = daily_by_persona.get(persona, {})
+            personas.append(
+                {
+                    "persona": persona,
+                    "calls": sum(tool["calls"] for tool in tools),
+                    "failed": sum(tool["failed"] for tool in tools),
+                    "distinct_tools": len(tools),
+                    "tools": tools,
+                    "daily": [
+                        {
+                            "day": day,
+                            "calls": int(per_day[day].calls) if day in per_day else 0,
+                            "failed": int(per_day[day].failed or 0) if day in per_day else 0,
+                        }
+                        for day in day_keys
+                    ],
+                }
+            )
+        personas.sort(key=lambda row: row["calls"], reverse=True)
+
+        tools = sorted(
+            (
+                {
+                    "tool": row.tool,
+                    "calls": int(row.calls),
+                    "failed": int(row.failed or 0),
+                    "median_duration_ms": (
+                        int(row.median_ms) if row.median_ms is not None else None
+                    ),
+                    "agents": int(row.agents),
+                }
+                for row in tool_rows
+            ),
+            key=lambda entry: entry["calls"],
+            reverse=True,
+        )
+
+        total_calls = sum(tool["calls"] for tool in tools)
+        total_failed = sum(tool["failed"] for tool in tools)
+
+        return {
+            "window": {
+                "days": days,
+                "timezone": "UTC",
+                "from": from_ts.isoformat(),
+                "to": to_ts.isoformat(),
+            },
+            "definitions": {
+                "agent_kind": "persona_class",
+                "attribution": "exclusive_recorded_at_execution",
+                "latency_kind": "median_reported_duration",
+                "history": "forward_only_no_backfill",
+            },
+            "totals": {
+                "calls": total_calls,
+                "failed": total_failed,
+                "distinct_tools": len(tools),
+                "distinct_agents": len(personas),
+            },
+            "tools": tools,
+            "personas": personas,
+        }
+
 
     def audit_entries(self, limit: int = 50, before_seq: int | None = None,
                       event_type: str | None = None) -> dict:

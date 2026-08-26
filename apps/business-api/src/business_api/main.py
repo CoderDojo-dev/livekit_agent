@@ -812,6 +812,16 @@ def agent_activity(
     return SupervisionRepository(session).agent_activity(days)
 
 
+@app.get("/api/v1/agents/tool-usage")
+def agent_tool_usage(
+    session: DbSession,
+    role: SuperviseurRole,
+    days: Annotated[int, Query(ge=1, le=365)] = 30,
+) -> dict:
+    """Per-persona function-tool usage: which tools ran, how often, how they went."""
+    return SupervisionRepository(session).agent_tool_usage(days)
+
+
 @app.get("/api/v1/analytics/trend")
 def analytics_trend(session: DbSession, role: SuperviseurRole, days: int = 7) -> dict:
     """Windowed KPIs versus the preceding equal window, plus daily volume buckets."""

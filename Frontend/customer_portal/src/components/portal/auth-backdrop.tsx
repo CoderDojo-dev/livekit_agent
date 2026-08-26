@@ -37,6 +37,16 @@ import "@designcodeio/threeui/style.css";
  * mounted, sized, animating — and completely invisible. Sitting at z-0 with the
  * card lifted above it does not care which element holds the background.
  *
+ * DENSITY
+ * -------
+ * The variant turns this knob into a node count:
+ *   numParticles = max(floor, round(base * density))   // base 70 desktop, 30 mobile
+ * and the lines are drawn between nodes that fall within the link radius, so the
+ * LINE count grows faster than the node count does. 1.25 is therefore a small
+ * step in the number here (70 -> 88 desktop, 30 -> 38 mobile) and a larger one in
+ * the amount of line-work actually on screen, which is what is being asked for.
+ * Well short of the point where a login form stops being the thing you look at.
+ *
  * The field is inert to the pointer — the package sets `pointer-events: none` on
  * its own frame — so the form above it keeps every click.
  */
@@ -61,7 +71,7 @@ export function AuthBackdrop() {
             speed={1.0}
             size={1.0}
             length={1.0}
-            density={1.0}
+            density={1.25}
             opacity={1.0}
             hue={0}
             saturation={1.0}

@@ -520,11 +520,18 @@ export function TableShell({
   minWidth = 720,
   busy = false,
   bodyAsChild = false,
+  label,
 }: {
   toolbar?: ReactNode;
   head: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  /**
+   * Accessible name for the table. Supply one on any page carrying more than a
+   * single table — /agents now has three, and "table" three times tells a
+   * screen-reader user nothing about which is which.
+   */
+  label?: string | undefined;
   /**
    * Width below which the table scrolls instead of crushing its columns. Raise it for wide
    * tables (8 columns want ~980); lower it for narrow ones.
@@ -568,7 +575,7 @@ export function TableShell({
         data-overflow={edges}
         className="edge-fade-x overflow-x-auto overscroll-x-contain"
       >
-        <table className="w-full border-collapse" style={{ minWidth }}>
+        <table aria-label={label} className="w-full border-collapse" style={{ minWidth }}>
           <thead>{head}</thead>
           {bodyAsChild ? children : <tbody>{children}</tbody>}
         </table>

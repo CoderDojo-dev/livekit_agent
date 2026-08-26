@@ -95,6 +95,39 @@ const en = {
   "page.audit.subtitle": "Append-only ledger, integrity verification and retention operations.",
   "page.settings.subtitle": "Account and session security.",
 
+  /* ---- /agents: trend chart + tool matrix ---- */
+  "agents.trend.title": "Activity over time",
+  "agents.trend.metricGroup": "Activity chart metric",
+  "agents.trend.toggleSeries": "Show or hide series",
+  "agents.tools.scopeGroup": "Tool list length",
+  "agents.trend.subtitle":
+    "Every persona on shared axes, so a spike can be traced to the one that absorbed it.",
+  "agents.trend.metric.calls": "Calls",
+  "agents.trend.metric.duration": "Duration",
+  "agents.trend.metric.tokens": "Tokens",
+  "agents.trend.axis.day": "Day",
+  "agents.trend.unavailable": "Unavailable",
+  "agents.trend.empty.title": "No activity in this window",
+  "agents.trend.empty.body":
+    "Nothing was observed over the selected days. Widen the window, or wait for the next call.",
+  "agents.tools.title": "Tool calls by agent",
+  "agents.tools.subtitle":
+    "Which function tools each persona ran, how reliably, and how long they took.",
+  "agents.tools.scope.top": "Top tools",
+  "agents.tools.scope.all": "All",
+  "agents.tools.total": "tool calls",
+  "agents.tools.distinctTools": "distinct tools",
+  "agents.tools.failureRate": "failed",
+  "agents.tools.column.tool": "Tool",
+  "agents.tools.column.calls": "Calls",
+  "agents.tools.column.reliability": "Success",
+  "agents.tools.column.latency": "Median",
+  "agents.tools.empty.title": "No tool calls recorded",
+  "agents.tools.empty.body":
+    "Tool usage is recorded as calls happen and is not backfilled, so a window before collection began is empty.",
+  "agents.tools.provenance":
+    "Recorded by the worker when each tool finished, attributed to the persona that ran it. Latency is a median; a tool that reported no duration is excluded rather than counted as zero.",
+
   /* ---- status vocabulary (lib/nexus/status.ts, chapter 1.7) ---- */
   "status.active": "Active",
   "status.inactive": "Inactive",
@@ -215,6 +248,38 @@ const fr: Dictionary = {
     "Journal en ajout seul, v\u00e9rification d'int\u00e9grit\u00e9 et op\u00e9rations de r\u00e9tention.",
   "page.settings.subtitle": "S\u00e9curit\u00e9 du compte et des sessions.",
 
+  "agents.trend.title": "Activit\u00e9 dans le temps",
+  "agents.trend.metricGroup": "M\u00e9trique du graphique d'activit\u00e9",
+  "agents.trend.toggleSeries": "Afficher ou masquer la s\u00e9rie",
+  "agents.tools.scopeGroup": "Longueur de la liste d'outils",
+  "agents.trend.subtitle":
+    "Chaque persona sur les m\u00eames axes, pour rattacher un pic \u00e0 celui qui l'a absorb\u00e9.",
+  "agents.trend.metric.calls": "Appels",
+  "agents.trend.metric.duration": "Dur\u00e9e",
+  "agents.trend.metric.tokens": "Jetons",
+  "agents.trend.axis.day": "Jour",
+  "agents.trend.unavailable": "Indisponible",
+  "agents.trend.empty.title": "Aucune activit\u00e9 sur cette p\u00e9riode",
+  "agents.trend.empty.body":
+    "Rien n'a \u00e9t\u00e9 observ\u00e9 sur les jours s\u00e9lectionn\u00e9s. \u00c9largissez la p\u00e9riode ou attendez le prochain appel.",
+  "agents.tools.title": "Appels d'outils par agent",
+  "agents.tools.subtitle":
+    "Quels outils chaque persona a utilis\u00e9s, avec quelle fiabilit\u00e9 et en combien de temps.",
+  "agents.tools.scope.top": "Principaux",
+  "agents.tools.scope.all": "Tous",
+  "agents.tools.total": "appels d'outils",
+  "agents.tools.distinctTools": "outils distincts",
+  "agents.tools.failureRate": "en \u00e9chec",
+  "agents.tools.column.tool": "Outil",
+  "agents.tools.column.calls": "Appels",
+  "agents.tools.column.reliability": "R\u00e9ussite",
+  "agents.tools.column.latency": "M\u00e9diane",
+  "agents.tools.empty.title": "Aucun appel d'outil enregistr\u00e9",
+  "agents.tools.empty.body":
+    "L'usage des outils est enregistr\u00e9 au fil des appels et n'est pas r\u00e9troactif : une p\u00e9riode ant\u00e9rieure \u00e0 la collecte reste vide.",
+  "agents.tools.provenance":
+    "Enregistr\u00e9 par le worker \u00e0 la fin de chaque outil, attribu\u00e9 au persona qui l'a ex\u00e9cut\u00e9. La latence est une m\u00e9diane ; un outil sans dur\u00e9e rapport\u00e9e est exclu plut\u00f4t que compt\u00e9 comme z\u00e9ro.",
+
   "status.active": "Actif",
   "status.inactive": "Inactif",
   "status.invited": "Invité",
@@ -333,6 +398,46 @@ const ar: Dictionary = {
     "\u0633\u062c\u0644 \u0628\u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0641\u0642\u0637\u060c \u0648\u0627\u0644\u062a\u062d\u0642\u0642 \u0645\u0646 \u0627\u0644\u0633\u0644\u0627\u0645\u0629 \u0648\u0639\u0645\u0644\u064a\u0627\u062a \u0627\u0644\u0627\u062d\u062a\u0641\u0627\u0638.",
   "page.settings.subtitle":
     "\u0623\u0645\u0627\u0646 \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0644\u062c\u0644\u0633\u0627\u062a.",
+
+  "agents.trend.title":
+    "\u0627\u0644\u0646\u0634\u0627\u0637 \u0639\u0628\u0631 \u0627\u0644\u0632\u0645\u0646",
+  "agents.trend.metricGroup":
+    "\u0645\u0642\u064a\u0627\u0633 \u0631\u0633\u0645 \u0627\u0644\u0646\u0634\u0627\u0637",
+  "agents.trend.toggleSeries":
+    "\u0625\u0638\u0647\u0627\u0631 \u0627\u0644\u0633\u0644\u0633\u0644\u0629 \u0623\u0648 \u0625\u062e\u0641\u0627\u0624\u0647\u0627",
+  "agents.tools.scopeGroup":
+    "\u0637\u0648\u0644 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u062f\u0648\u0627\u062a",
+  "agents.trend.subtitle":
+    "\u0643\u0644 \u0648\u0643\u064a\u0644 \u0639\u0644\u0649 \u0627\u0644\u0645\u062d\u0627\u0648\u0631 \u0646\u0641\u0633\u0647\u0627\u060c \u0644\u0631\u0628\u0637 \u0623\u064a \u0627\u0631\u062a\u0641\u0627\u0639 \u0628\u0645\u0646 \u0627\u0633\u062a\u0648\u0639\u0628\u0647.",
+  "agents.trend.metric.calls": "\u0627\u0644\u0645\u0643\u0627\u0644\u0645\u0627\u062a",
+  "agents.trend.metric.duration": "\u0627\u0644\u0645\u062f\u0629",
+  "agents.trend.metric.tokens": "\u0627\u0644\u0631\u0645\u0648\u0632",
+  "agents.trend.axis.day": "\u0627\u0644\u064a\u0648\u0645",
+  "agents.trend.unavailable": "\u063a\u064a\u0631 \u0645\u062a\u0627\u062d",
+  "agents.trend.empty.title":
+    "\u0644\u0627 \u064a\u0648\u062c\u062f \u0646\u0634\u0627\u0637 \u0641\u064a \u0647\u0630\u0647 \u0627\u0644\u0641\u062a\u0631\u0629",
+  "agents.trend.empty.body":
+    "\u0644\u0645 \u064a\u064f\u0631\u0635\u062f \u0634\u064a\u0621 \u062e\u0644\u0627\u0644 \u0627\u0644\u0623\u064a\u0627\u0645 \u0627\u0644\u0645\u062d\u062f\u062f\u0629. \u0648\u0633\u0651\u0639 \u0627\u0644\u0641\u062a\u0631\u0629 \u0623\u0648 \u0627\u0646\u062a\u0638\u0631 \u0627\u0644\u0645\u0643\u0627\u0644\u0645\u0629 \u0627\u0644\u062a\u0627\u0644\u064a\u0629.",
+  "agents.tools.title":
+    "\u0627\u0633\u062a\u062f\u0639\u0627\u0621\u0627\u062a \u0627\u0644\u0623\u062f\u0648\u0627\u062a \u062d\u0633\u0628 \u0627\u0644\u0648\u0643\u064a\u0644",
+  "agents.tools.subtitle":
+    "\u0627\u0644\u0623\u062f\u0648\u0627\u062a \u0627\u0644\u062a\u064a \u0627\u0633\u062a\u062e\u062f\u0645\u0647\u0627 \u0643\u0644 \u0648\u0643\u064a\u0644\u060c \u0648\u0645\u062f\u0649 \u0645\u0648\u062b\u0648\u0642\u064a\u062a\u0647\u0627 \u0648\u0632\u0645\u0646\u0647\u0627.",
+  "agents.tools.scope.top": "\u0627\u0644\u0623\u0628\u0631\u0632",
+  "agents.tools.scope.all": "\u0627\u0644\u0643\u0644",
+  "agents.tools.total": "\u0627\u0633\u062a\u062f\u0639\u0627\u0621 \u0623\u062f\u0627\u0629",
+  "agents.tools.distinctTools":
+    "\u0623\u062f\u0648\u0627\u062a \u0645\u062e\u062a\u0644\u0641\u0629",
+  "agents.tools.failureRate": "\u0641\u0634\u0644\u062a",
+  "agents.tools.column.tool": "\u0627\u0644\u0623\u062f\u0627\u0629",
+  "agents.tools.column.calls": "\u0627\u0644\u0627\u0633\u062a\u062f\u0639\u0627\u0621\u0627\u062a",
+  "agents.tools.column.reliability": "\u0627\u0644\u0646\u062c\u0627\u062d",
+  "agents.tools.column.latency": "\u0627\u0644\u0648\u0633\u064a\u0637",
+  "agents.tools.empty.title":
+    "\u0644\u0645 \u062a\u064f\u0633\u062c\u0644 \u0627\u0633\u062a\u062f\u0639\u0627\u0621\u0627\u062a",
+  "agents.tools.empty.body":
+    "\u064a\u064f\u0633\u062c\u0644 \u0627\u0633\u062a\u062e\u062f\u0627\u0645 \u0627\u0644\u0623\u062f\u0648\u0627\u062a \u0623\u062b\u0646\u0627\u0621 \u0627\u0644\u0645\u0643\u0627\u0644\u0645\u0627\u062a \u062f\u0648\u0646 \u0623\u062b\u0631 \u0631\u062c\u0639\u064a\u060c \u0644\u0630\u0644\u0643 \u062a\u0638\u0647\u0631 \u0627\u0644\u0641\u062a\u0631\u0627\u062a \u0627\u0644\u0633\u0627\u0628\u0642\u0629 \u0641\u0627\u0631\u063a\u0629.",
+  "agents.tools.provenance":
+    "\u064a\u064f\u0633\u062c\u0644\u0647\u0627 \u0627\u0644\u0639\u0627\u0645\u0644 \u0639\u0646\u062f \u0627\u0646\u062a\u0647\u0627\u0621 \u0643\u0644 \u0623\u062f\u0627\u0629\u060c \u0648\u062a\u064f\u0646\u0633\u0628 \u0625\u0644\u0649 \u0627\u0644\u0648\u0643\u064a\u0644 \u0627\u0644\u0630\u064a \u0646\u0641\u0651\u0630\u0647\u0627. \u0627\u0644\u0632\u0645\u0646 \u0648\u0633\u064a\u0637\u060c \u0648\u0627\u0644\u0623\u062f\u0627\u0629 \u0628\u0644\u0627 \u0645\u062f\u0629 \u0645\u064f\u0628\u0644\u0651\u063a\u0629 \u062a\u064f\u0633\u062a\u062b\u0646\u0649 \u0648\u0644\u0627 \u062a\u064f\u062d\u062a\u0633\u0628 \u0635\u0641\u0631\u064b\u0627.",
 
   "status.active": "نشط",
   "status.inactive": "غير نشط",

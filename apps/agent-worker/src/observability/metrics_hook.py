@@ -69,6 +69,50 @@ def attach_metrics(session, writer=None):
             except Exception as exc:
                 logger.debug("ttfa computation skipped: %s", exc)
 
+    @session.on("function_tools_executed")
+    def _on_function_tools_executed(ev: Any) -> None:
+        """Record every finished tool call against the persona that ran it.
+
+        THE ONE PLACE THIS IS KNOWABLE. The SDK fires this once per batch of tool
+        calls with the calls and their outputs zipped together, and the session
+        still holds the agent that was speaking. Downstream nothing does: the
+        execution ledger has no persona column, and a Prometheus counter has no
+        agent label and forgets after its retention window.
+
+        Wrapped whole in try/except and never awaited. A telemetry write must not
+        be able to delay a reply or fail a call -- if this raises, the caller
+        should still be answered, and the only casualty is one missing row.
+        """
+        if writer is None:
+            return
+        try:
+            persona = type(session.current_agent).__name__
+        except Exception:
+            persona = "UnknownAgent"
+        try:
+            for call, output in ev.zipped():
+                name = getattr(call, "name", None)
+                if not name:
+                    continue
+                # A missing output means the tool returned nothing to send back
+                # (StopResponse, or an invalid output). That is not a failure --
+                # handoffs take that path on every successful transfer -- so only
+                # an explicit is_error counts as failed.
+                failed = bool(getattr(output, "is_error", False)) if output is not None else False
+                duration_ms: int | None = None
+                started = getattr(call, "created_at", None)
+                finished = getattr(output, "created_at", None) if output is not None else None
+                if isinstance(started, (int, float)) and isinstance(finished, (int, float)):
+                    duration_ms = max(0, int((finished - started) * 1000))
+                writer.record_tool_call(
+                    agent=persona,
+                    tool_name=str(name),
+                    succeeded=not failed,
+                    duration_ms=duration_ms,
+                )
+        except Exception as exc:  # never let telemetry break a call
+            logger.debug("tool-call telemetry skipped: %s", exc)
+
     async def log_usage() -> None:
         logger.info("usage_summary=%s", usage_collector.get_summary())
 

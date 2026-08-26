@@ -64,6 +64,20 @@ function renderAgents() {
   return renderWithQuery(createElement(AgentsPage));
 }
 
+/**
+ * The Billing row in the persona TABLE.
+ *
+ * Scoped on purpose. The page also renders an activity chart whose legend has a
+ * button per persona, so an unscoped `/billing/i` matches two different controls
+ * that do two different things — open the detail panel, and mute a series. The
+ * ambiguity is real in the UI, not an artefact of the test: both are labelled
+ * for what they do, and a test has to say which one it means.
+ */
+async function findBillingRow() {
+  const table = await screen.findByRole("table", { name: "AI personas" });
+  return within(table).findByRole("button", { name: /billing/i });
+}
+
 describe("Agents page", () => {
   beforeEach(() => {
     vi.stubGlobal(
@@ -114,7 +128,7 @@ describe("Agents page", () => {
     });
     renderAgents();
     expect(await screen.findByText("No AI persona activity")).toBeInTheDocument();
-    const billingRow = screen.getByRole("button", { name: /billing/i });
+    const billingRow = await findBillingRow();
     expect(within(billingRow).getByText("0")).toBeInTheDocument();
     expect(within(billingRow).getByText("\u2014")).toBeInTheDocument();
   });
@@ -139,7 +153,11 @@ describe("Agents page", () => {
         name: /billing attributed call duration trend/i,
       }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Tokens" }));
+    // Scoped: the page now carries TWO metric switchers — this one drives the
+    // table's sparkline column, the other drives the activity chart below it.
+    // An unscoped query matched both and could only ever have been ambiguous.
+    const sparklineMetric = screen.getByRole("group", { name: /sparkline metric/i });
+    await user.click(within(sparklineMetric).getByRole("button", { name: "Tokens" }));
     expect(screen.getByRole("img", { name: /billing provider token trend/i })).toBeInTheDocument();
   });
 
@@ -184,14 +202,14 @@ describe("Agents page", () => {
     renderAgents();
     await screen.findByText("Billing");
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
-    const billingRow = screen.getByRole("button", { name: /billing/i });
+    const billingRow = await findBillingRow();
     expect(within(billingRow).queryByText("0")).not.toBeInTheDocument();
   });
 
   it("opens the detail modal on keyboard activation of a row", async () => {
     const user = userEvent.setup();
     renderAgents();
-    const row = await screen.findByRole("button", { name: /billing/i });
+    const row = await findBillingRow();
     row.focus();
     await user.keyboard("{Enter}");
     const dialog = await screen.findByRole("dialog", { name: "Billing" });
@@ -208,7 +226,7 @@ describe("Agents page", () => {
   it("explains the non-exclusive duration semantics in the modal", async () => {
     const user = userEvent.setup();
     renderAgents();
-    const row = await screen.findByRole("button", { name: /billing/i });
+    const row = await findBillingRow();
     await user.click(row);
     const dialog = await screen.findByRole("dialog", { name: "Billing" });
     expect(
@@ -221,7 +239,7 @@ describe("Agents page", () => {
   it("renders the daily fallback table with Unavailable for null token cells", async () => {
     const user = userEvent.setup();
     renderAgents();
-    const row = await screen.findByRole("button", { name: /billing/i });
+    const row = await findBillingRow();
     await user.click(row);
     const dialog = await screen.findByRole("dialog", { name: "Billing" });
     const table = within(dialog).getByRole("table");

@@ -13,6 +13,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -82,6 +83,56 @@ class AgentUsageEvent(UUIDPrimaryKey, Base):
     model: Mapped[str | None] = mapped_column(String(160))
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    occurred_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )
+
+
+class AgentToolInvocation(UUIDPrimaryKey, Base):
+    """One function-tool call made by one persona, recorded when it finished.
+
+    WHY THIS TABLE EXISTS
+    ---------------------
+    Nothing recorded tool use. execution.action_ledger holds WRITE actions only
+    and carries no persona attribution, and the Prometheus `actions` counter is
+    neither per-agent nor durable past its retention window. So "which tools does
+    each agent actually reach for, and do they succeed" could not be answered at
+    all -- not approximately, not at all.
+
+    ATTRIBUTION IS EXACT HERE, unlike the call/duration rolls in
+    SupervisionRepository.agent_activity, which are deliberately NON-EXCLUSIVE:
+    every persona seen in a call receives that call's whole duration, because a
+    call cannot be cut up between them honestly. A tool call is different -- one
+    persona was holding the turn when it ran, and the worker knows which. Do not
+    "improve" this later by spreading a tool call across the personas in a
+    session; that would make the number wrong.
+    """
+
+    __tablename__ = "agent_tool_invocations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('succeeded','failed')", name="status"
+        ),
+        CheckConstraint(
+            "duration_ms IS NULL OR duration_ms >= 0", name="duration_non_negative"
+        ),
+        Index("ix_agent_tool_invocations_occurred_agent", "occurred_at", "agent"),
+        Index("ix_agent_tool_invocations_tool", "tool_name"),
+        {"schema": "conversation"},
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("conversation.call_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    agent: Mapped[str] = mapped_column(String(80), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    #: Wall time from the model asking for the tool to the tool answering. Null
+    #: when the SDK did not report both timestamps -- absent, never guessed at.
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
     occurred_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )

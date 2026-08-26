@@ -161,6 +161,9 @@ export const customerKeys = {
 export const agentKeys = {
   all: ["agents"] as const,
   activity: (days: number) => ["agents", "activity", days] as const,
+  /** Separate from activity: a different table, a different attribution rule,
+   *  and it must be able to fail and retry on its own. */
+  toolUsage: (days: number) => ["agents", "tool-usage", days] as const,
 };
 
 /* Feature 14 â€” reference catalogs. Catalog + search are both in the key so

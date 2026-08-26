@@ -16,7 +16,10 @@ import {
   AgentActivitySparkline,
   type AgentSparklineMetric,
 } from "@/components/nexus/agent-activity-sparkline";
-import { getAgentActivity } from "@/lib/api/agents.server";
+import { getAgentActivity, getAgentToolUsage } from "@/lib/api/agents.server";
+import { AgentTrendChart } from "@/components/nexus/agent-trend-chart";
+import { AgentToolMatrix } from "@/components/nexus/agent-tool-matrix";
+import { useTranslation } from "@/lib/nexus/i18n";
 import { agentKeys } from "@/lib/nexus/query-keys";
 import { formatInteger } from "@/lib/nexus/format";
 import {
@@ -44,6 +47,7 @@ export const Route = createFileRoute("/agents")({
 });
 
 export function AgentsPage() {
+  const { locale } = useTranslation();
   const [days, setDays] = useState<number>(30);
   const [metric, setMetric] = useState<AgentSparklineMetric>("duration");
   const [selected, setSelected] = useState<AgentRow | null>(null);
@@ -60,6 +64,15 @@ export function AgentsPage() {
   const activity = useQuery({
     queryKey: agentKeys.activity(days),
     queryFn: () => getAgentActivity({ data: { days } }),
+  });
+
+  // Separate query on purpose: tool usage is a different table with a different
+  // attribution rule, and the two panels below must be able to load, fail and
+  // retry independently. One combined request would make an empty tool history
+  // look like a broken activity page.
+  const toolUsage = useQuery({
+    queryKey: agentKeys.toolUsage(days),
+    queryFn: () => getAgentToolUsage({ data: { days } }),
   });
 
   const rows = activity.data
@@ -130,6 +143,7 @@ export function AgentsPage() {
         <TableShell
           minWidth={1180}
           bodyAsChild
+          label="AI personas"
           busy={activity.isFetching && !activity.isPending}
           toolbar={
             <>
@@ -139,12 +153,17 @@ export function AgentsPage() {
                 active={`${days}d`}
                 onSelect={(label) => setDays(Number(label.replace("d", "")))}
               />
-              <Segmented
-                groupId="agent-metric"
-                items={["Duration", "Tokens"]}
-                active={metric === "duration" ? "Duration" : "Tokens"}
-                onSelect={(label) => setMetric(label === "Tokens" ? "tokens" : "duration")}
-              />
+              {/* Labelled: the activity chart below carries its own metric
+               * switcher, so two controls on this page read "Tokens". Without
+               * a group name they are indistinguishable to assistive tech. */}
+              <div role="group" aria-label="Sparkline metric">
+                <Segmented
+                  groupId="agent-metric"
+                  items={["Duration", "Tokens"]}
+                  active={metric === "duration" ? "Duration" : "Tokens"}
+                  onSelect={(label) => setMetric(label === "Tokens" ? "tokens" : "duration")}
+                />
+              </div>
             </>
           }
           head={
@@ -277,6 +296,26 @@ export function AgentsPage() {
               : null}
           </TableBodySwap>
         </TableShell>
+      </PageSection>
+
+      <PageSection index={2}>
+        {activity.isPending ? (
+          <CardSkeleton />
+        ) : activity.isError ? (
+          <ErrorState error={activity.error} onRetry={() => void activity.refetch()} />
+        ) : (
+          <AgentTrendChart activity={activity.data} locale={locale} />
+        )}
+      </PageSection>
+
+      <PageSection index={3}>
+        {toolUsage.isPending ? (
+          <CardSkeleton />
+        ) : toolUsage.isError ? (
+          <ErrorState error={toolUsage.error} onRetry={() => void toolUsage.refetch()} />
+        ) : (
+          <AgentToolMatrix usage={toolUsage.data} />
+        )}
       </PageSection>
 
       {selected ? (
