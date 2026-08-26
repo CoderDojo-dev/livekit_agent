@@ -134,27 +134,6 @@ const en = {
       audioOnly: "Audio only",
       noRecording: "Never recorded",
     },
-    /*
-     * The ambient prompts that drift across the scene while no call is running.
-     *
-     * They exist to answer the question the empty screen actually provokes —
-     * "what am I allowed to say?" — before the customer has to ask it. Every
-     * one of them is something the assistant can genuinely do: the list is a
-     * subset of copy.about.can, never a wish list. The `id` is the icon key in
-     * the backdrop; nothing here is read aloud, because a rotating aria-live
-     * region is hostile, and copy.assistant.state already says the same thing
-     * to a screen reader once.
-     */
-    prompts: [
-      { id: "ask", label: "Ask a question" },
-      { id: "problem", label: "Report a problem" },
-      { id: "bill", label: "Explain my bill" },
-      { id: "balance", label: "Check my balance" },
-      { id: "request", label: "Track a request" },
-      { id: "callback", label: "Arrange a call back" },
-      { id: "person", label: "Speak to a person" },
-      { id: "plan", label: "Change my plan" },
-    ],
     state: {
       disconnected: {
         label: "Ready when you are",

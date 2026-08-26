@@ -32,6 +32,25 @@ export type OrbUniformTarget = {
   structureAmount: number;
   /** amplitude de la pulsation spherique */
   pulse: number;
+  /**
+   * Presence de la couronne orbitale, 0..1 — l'etat de REPOS uniquement.
+   *
+   * The resting orb is the first thing a customer sees and the thing they look
+   * at longest, and a lit sphere turning about its own axis shows a viewer
+   * nothing: a sphere is rotationally symmetric, so its spin is invisible
+   * unless something breaks the symmetry. That is the whole of why the idle
+   * scene read as "just a turning circle".
+   *
+   * This drives a second, non-spherical element — a pair of hairline rings on
+   * a slowly precessing tilted plane, with a light travelling around them —
+   * plus a specular highlight gliding over the body and a slow breath in its
+   * radius. All three are multiplied by this value, so they exist ONLY at rest
+   * and are already gone by the time a call opens: every in-call state below
+   * sets it to 0, and the renderer interpolates towards the target like every
+   * other uniform, which makes the crown retract as the call connects rather
+   * than being cut.
+   */
+  halo: number;
   /** duree d'interpolation vers cet etat, ms */
   transition: number;
 };
@@ -56,15 +75,33 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
    * `speed`, which is now lower so the surface does not boil while it turns.
    */
   disconnected: {
-    radius: 0.88,
-    luminance: 0.54,
-    noise: 0.022,
-    frequency: 3.6,
+    // RETUNED FOR THE CROWN (see `halo` below).
+    //
+    // radius 0.88 -> 0.72. Measured against a real render, 0.88 put the
+    // silhouette at ~0.58 of the canvas half-extent, which left the rings
+    // nowhere to go: at any radius that cleared the body they were within a
+    // few pixels of the canvas edge and clipped. A resting object should not
+    // fill its frame anyway - the space around it is what makes it read as an
+    // object on display rather than a texture.
+    //
+    // noise 0.022 -> 0.012 and frequency 3.6 -> 5.4: the previous pass took
+    // this from "potato" to "stone"; this one takes it to POLISHED. Coarse
+    // displacement is what was reading as mottling, and mottling is the one
+    // thing that stops a sphere looking manufactured.
+    //
+    // rim 0.9 -> 1.05 and structureAmount 0.16 -> 0.10: with less surface
+    // incident there is less to distract from the lit edge, so the silhouette
+    // does the work of separating the orb from the page.
+    radius: 0.72,
+    luminance: 0.52,
+    noise: 0.012,
+    frequency: 5.4,
     speed: 0.05,
-    rim: 0.9,
+    rim: 1.05,
     structure: 0, // Plane
-    structureAmount: 0.16,
-    pulse: 0.014,
+    structureAmount: 0.1,
+    pulse: 0.011,
+    halo: 1,
     transition: 640,
   },
   connecting: {
@@ -77,6 +114,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 1, // Ring
     structureAmount: 0.38,
     pulse: 0.03,
+    halo: 0,
     transition: 420,
   },
   preConnect: {
@@ -89,6 +127,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 2, // Bands
     structureAmount: 0.3,
     pulse: 0.026,
+    halo: 0,
     transition: 420,
   },
   initializing: {
@@ -101,6 +140,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 3, // Grid
     structureAmount: 0.44,
     pulse: 0.034,
+    halo: 0,
     transition: 320,
   },
   idle: {
@@ -113,6 +153,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 0, // Plane
     structureAmount: 0.16,
     pulse: 0.02,
+    halo: 0,
     transition: 520,
   },
   listening: {
@@ -125,6 +166,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 1, // Ring
     structureAmount: 0.52,
     pulse: 0.05,
+    halo: 0,
     transition: 240,
   },
   thinking: {
@@ -137,6 +179,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 3, // Grid
     structureAmount: 0.6,
     pulse: 0.018,
+    halo: 0,
     transition: 240,
   },
   speaking: {
@@ -149,6 +192,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 2, // Bands
     structureAmount: 0.66,
     pulse: 0.07,
+    halo: 0,
     transition: 180,
   },
   failed: {
@@ -161,6 +205,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 4, // Cracks
     structureAmount: 0.72,
     pulse: 0.008,
+    halo: 0,
     transition: 320,
   },
 };

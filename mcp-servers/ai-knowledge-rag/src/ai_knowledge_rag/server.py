@@ -5,18 +5,55 @@ GLPI ticketing lives in the separate ticketing-glpi server (Phase 9).
 """
 from __future__ import annotations
 
+import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from mcp.server.fastmcp import FastMCP
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from ai_knowledge_rag.tools.knowledge_search import knowledge_search
+from ai_knowledge_rag.tools.knowledge_search import (
+    aclose_client,
+    knowledge_search,
+    warm_client,
+)
+
+# Same gap as knowledge-service: uvicorn configures its own loggers and leaves the root at
+# WARNING with no handler, so this server's INFO lines never reached `docker logs`. The retry
+# and warm-up in tools/knowledge_search.py are only worth having if an operator can see them
+# working — a search that succeeded on its second attempt looks identical to one that succeeded
+# on its first unless the attempt is logged. Guarded, so a real logging setup wins.
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO)
+
+
+@asynccontextmanager
+async def lifespan(_server: FastMCP) -> AsyncIterator[None]:
+    """Open the connection to knowledge-service at boot, and release it at shutdown.
+
+    The first knowledge_search of a process used to pay DNS plus TCP on a live
+    caller's line, and on the one occasion it was measured that cost ~9.8 s and
+    came back "unreachable" — see the version-3 note in tools/knowledge_search.py.
+    Doing it here means the pool is already open before the first caller exists,
+    and the only thing a search ever waits for is the search.
+
+    Neither half can fail the server: warm_client swallows its own errors, and the
+    close is best-effort by the same reasoning.
+    """
+    await warm_client()
+    try:
+        yield
+    finally:
+        await aclose_client()
+
 
 mcp = FastMCP(
     "ai-knowledge-rag",
     host=os.getenv("MCP_HOST", "0.0.0.0"),
     port=int(os.getenv("MCP_PORT", "8201")),
+    lifespan=lifespan,
 )
 
 mcp.tool()(knowledge_search)

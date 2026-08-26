@@ -588,7 +588,6 @@
   --grid-line-lit: rgba(255, 255, 255, 0.11);
   /* The drifting light behind the orb. Achromatic by construction: white at
      8% over a near-black canvas is a value, not a hue. */
-  --aurora-ink: rgba(255, 255, 255, 0.08);
   /* Shared by the pulse ring and the hover sheen. */
   --sheen: rgba(255, 255, 255, 0.07);
 }
@@ -598,7 +597,6 @@
      lightenings, and they need less of themselves to read. */
   --grid-line: rgba(0, 0, 0, 0.055);
   --grid-line-lit: rgba(0, 0, 0, 0.1);
-  --aurora-ink: rgba(0, 0, 0, 0.05);
   --sheen: rgba(0, 0, 0, 0.05);
 }
 
@@ -707,148 +705,17 @@
 }
 
 /* ---------------------------------------------------------------------------
- * 40. LA SCENE DE L'ASSISTANT — le fond
+ * 40. LA SCENE DE L'ASSISTANT
  *
- * Four layers, all decorative, all pointer-events:none, all behind the stage:
+ * The hand-built backdrop that used to live here — a drifting grid, a breathing
+ * aurora, a scan line, floating prompt chips and corner brackets — was replaced
+ * by the constellation field the sign-in screens use, so the assistant reads as
+ * the same product rather than a differently-decorated room. That field is a
+ * canvas in its own sandbox and needs no CSS of its own; the only styling left
+ * is the alpha mask that keeps it clear of the orb, and that is computed from
+ * the orb's measured box in components/assistant/scene-backdrop.tsx.
  *
- *   1. the field grid, drifting one cell every twenty-four seconds;
- *   2. the aurora, a slow achromatic light breathing where the orb sits;
- *   3. the scan, a single hairline crossing the field on a long cycle;
- *   4. the prompts, which are the only layer that carries meaning — they
- *      answer "what do I say?" before the customer has to ask it.
- *
- * Nothing here reacts to the call. The whole backdrop dims when a call starts:
- * during a conversation the transcript is the subject and the wallpaper must
- * get out of its way.
+ * The keyframes and classes are gone rather than kept "in case": nothing
+ * references them, and dead animation CSS is the kind of thing that gets
+ * re-enabled by accident years later.
  * ------------------------------------------------------------------------- */
-@keyframes portal-grid-drift {
-  from {
-    background-position:
-      0 0,
-      0 0;
-  }
-  to {
-    background-position:
-      64px 64px,
-      64px 64px;
-  }
-}
-
-.scene-grid {
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size:
-    64px 64px,
-    64px 64px;
-  /* One cell every 36s: the field must be the calmest layer in the scene,
-     slower than the pass that crosses it. */
-  animation: portal-grid-drift 36s linear infinite;
-  /*
-     The grid now covers the whole viewport (the backdrop is portalled into the
-     body), so the mask's job changed. It used to be a SPOTLIGHT — 72% x 62%,
-     already half-faded at the midpoint — which was right when the layer was a
-     rectangle inside the content area and had to disguise its own edges.
-     Full-screen, that same spotlight reads as a bright patch behind the orb
-     with the rest of the room unlit.
-
-     It is a VIGNETTE now: full strength across the middle two thirds and only
-     softening where it meets the frame, so the field reads as one continuous
-     room. Kept rather than removed entirely because a grid that runs hard into
-     all four edges reads as a rendering artefact rather than as depth.
-  */
-  -webkit-mask-image: radial-gradient(
-    ellipse 118% 108% at 50% 46%,
-    #000 0%,
-    #000 52%,
-    rgba(0, 0, 0, 0.62) 78%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 118% 108% at 50% 46%,
-    #000 0%,
-    #000 52%,
-    rgba(0, 0, 0, 0.62) 78%,
-    transparent 100%
-  );
-}
-
-@keyframes portal-aurora {
-  0% {
-    transform: translate3d(-4%, -2%, 0) scale(1);
-    opacity: 0.5;
-  }
-  50% {
-    transform: translate3d(4%, 3%, 0) scale(1.14);
-    opacity: 0.95;
-  }
-  100% {
-    transform: translate3d(-4%, -2%, 0) scale(1);
-    opacity: 0.5;
-  }
-}
-
-.scene-aurora {
-  background: radial-gradient(closest-side, var(--aurora-ink), transparent 72%);
-  animation: portal-aurora 20s var(--ease-in-out) infinite;
-}
-
-/*
-   The pass. 11s -> 19s, and the ramps at both ends widened from 14% to 26% of
-   the cycle.
-
-   Both numbers were doing the same wrong thing. At eleven seconds the line
-   crossed the field fast enough to be a MOVEMENT the eye follows rather than
-   something it notices once and lets go of, and with only a seventh of the
-   cycle spent fading it snapped on near the top edge and snapped off near the
-   bottom instead of arriving and leaving. Nineteen seconds with a quarter of
-   the cycle at each end is a line that materialises, drifts, and dissolves.
-
-   It also now rests at zero for the last stretch, so consecutive passes are
-   separated by real silence rather than running back to back.
-*/
-@keyframes portal-scan {
-  0% {
-    top: 6%;
-    opacity: 0;
-  }
-  26% {
-    opacity: 1;
-  }
-  74% {
-    opacity: 1;
-  }
-  92% {
-    top: 94%;
-    opacity: 0;
-  }
-  100% {
-    top: 94%;
-    opacity: 0;
-  }
-}
-
-.scene-scan {
-  animation: portal-scan 19s var(--ease-in-out) infinite;
-}
-
-/* The prompts breathe on their own axis so two chips that faded in together do
-   not then move together. Each instance offsets the delay. */
-@keyframes portal-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
-.scene-float {
-  animation: portal-float 7s var(--ease-in-out) infinite;
-  animation-delay: var(--float-delay, 0ms);
-}
-
-/* `.scene-bracket` was removed with the corner brackets: once the field became
-   the whole viewport there were no corners of a box left to draw, and three of
-   the four would have sat behind the rail and the top bar. */

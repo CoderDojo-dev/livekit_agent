@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   useAgent,
   useSessionContext,
@@ -34,7 +34,44 @@ import { usePreferences } from "@/lib/preferences";
  * ephemeral.
  */
 const TOOL_EVENT_TOPIC = "telecom.tool-events";
-const MAX_VISIBLE_ITEMS = 3;
+
+/**
+ * How much of the conversation stays on screen.
+ *
+ * Three was too few to read along with. A caller who looked away for one
+ * exchange came back to a panel where everything they had missed was already
+ * gone: the assistant answers, calls a tool and asks the next question in the
+ * space of a few seconds, which is three items on its own, so the caller's own
+ * last sentence was evicted before they had finished hearing the reply to it.
+ *
+ * Five keeps the whole of the current exchange — question, tool, answer, next
+ * question — visible at once, which is the unit a caller actually reads.
+ */
+const MAX_VISIBLE_ITEMS = 5;
+
+/**
+ * Opacity and scale by age, newest first.
+ *
+ * The old ramp was 1 / 0.52 / 0.22: the second-oldest turn was already halfway
+ * to gone and the third was barely legible, which is the "previous messages
+ * disappear so fast" the panel was accused of. It fell off a cliff because it
+ * had only three steps to spend. Five steps let it decay gently instead — every
+ * line on screen stays readable, and depth is carried by a soft gradient rather
+ * than by one item being bright and the rest being ghosts.
+ */
+const DEPTH_OPACITY = [1, 0.78, 0.58, 0.4, 0.26] as const;
+const DEPTH_SCALE = [1, 0.99, 0.982, 0.976, 0.97] as const;
+
+function depthStyle(depth: number): { opacity: number; scale: number } {
+  const index = Math.min(Math.max(depth, 0), DEPTH_OPACITY.length - 1);
+  // The clamp above already guarantees a hit; the `?? last` keeps the return
+  // type a plain number under noUncheckedIndexedAccess without a cast.
+  const last = DEPTH_OPACITY.length - 1;
+  return {
+    opacity: DEPTH_OPACITY[index] ?? DEPTH_OPACITY[last]!,
+    scale: DEPTH_SCALE[index] ?? DEPTH_SCALE[last]!,
+  };
+}
 
 type StreamItem = {
   id: string;
@@ -127,13 +164,43 @@ export function LiveStream({
     });
 
     /*
-     * Keep only the latest three visual events. AnimatePresence fades older
-     * events out when new ones arrive.
+     * Keep only the latest MAX_VISIBLE_ITEMS visual events. AnimatePresence
+     * fades older events out when new ones arrive.
      */
     return [...transcriptBySegment.values(), ...toolItems]
       .sort((left, right) => left.timestamp - right.timestamp)
       .slice(-MAX_VISIBLE_ITEMS);
   }, [session.room, transcriptions, toolStreams, captions]);
+
+  /*
+   * KEEP THE NEWEST TURN IN VIEW.
+   *
+   * The stack is centred in its panel (see the transcript column in
+   * routes/_portal/assistant.tsx), which is right while the conversation is
+   * shorter than the panel. Once it is taller — five turns, or two long ones —
+   * centring alone would leave the newest line below the fold, and the caller
+   * would be reading the middle of the conversation while the assistant spoke
+   * the end of it. The sentinel sits after the last item, so scrolling it into
+   * view pins the bottom edge without the component having to know which
+   * ancestor is the scroller.
+   *
+   * `block: "nearest"` is deliberate: when nothing overflows this is a no-op,
+   * so the centred short-conversation layout is never disturbed.
+   *
+   * Instant, not smooth. The dependency includes the newest item's TEXT because an
+   * interim transcript grows token by token, so this fires many times a second while
+   * someone is talking; a smooth scroll would spend that whole time interrupting and
+   * restarting its own animation, which reads as stutter rather than as motion. It also
+   * makes the reduced-motion preference moot here, which is the right outcome — pinning
+   * the bottom edge of a caption pane is not an animation anyone asked for.
+   */
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const newest = items.length ? items[items.length - 1] : undefined;
+  const lastId = newest?.id ?? null;
+  const lastText = newest?.text ?? "";
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
+  }, [lastId, lastText]);
 
   if (!session.isConnected && items.length === 0) {
     return (
@@ -161,8 +228,7 @@ export function LiveStream({
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((item, index) => {
             const depth = items.length - 1 - index;
-            const opacity = depth === 0 ? 1 : depth === 1 ? 0.52 : 0.22;
-            const scale = depth === 0 ? 1 : depth === 1 ? 0.985 : 0.97;
+            const { opacity, scale } = depthStyle(depth);
             return (
               <motion.article
                 key={item.id}
@@ -213,6 +279,9 @@ export function LiveStream({
           did.
         */}
         <WorkingIndicator active={agent.state === "thinking"} />
+
+        {/* Bottom edge of the conversation — see the scroll effect above. */}
+        <div ref={endRef} aria-hidden="true" />
 
         {items.length === 0 && session.isConnected ? (
           <motion.div

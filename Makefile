@@ -107,8 +107,15 @@ down:  ## Stop everything (infra + apps + observability + optional livekit)
 
 rebuild: down  ## Stop + rebuild + redeploy all containers (use after code changes)
 	$(DOCKER) compose -f $(INFRA) -f $(APPS) up -d --build --remove-orphans
-	$(DOCKER) builder prune -f
 	@echo "→ All images rebuilt & containers running. Run 'make health' to verify."
+
+# `docker builder prune -f` used to run at the end of `rebuild`, and it is why every
+# rebuild cost as much as the first one: it discards the build cache that the NEXT
+# rebuild is about to need, so pip re-resolved and re-installed torch and the whole
+# dependency tree every time, from scratch, forever. Reclaiming disk is a deliberate
+# act, not something to do automatically immediately before needing the thing reclaimed.
+prune-cache:  ## Reclaim Docker build cache (next build will be slow: it starts cold)
+	$(DOCKER) builder prune -f
 
 health:  ## Probe every service /health
 	$(PYTHON) scripts/health_check.py

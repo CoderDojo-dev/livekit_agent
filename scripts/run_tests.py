@@ -25,6 +25,7 @@ TARGETS = [
     ("services/execution-service", ["../../packages/integration-adapters/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
     ("services/notification-service", ["../../packages/persistence/src", "../../packages/pii-shield/src", "../../packages/service-auth/src", "../../packages/observability-kit/src"], "tests"),
     ("mcp-servers/ticketing-glpi", ["../../packages/persistence/src"], "tests"),
+    ("mcp-servers/ai-knowledge-rag", [], "tests"),
     ("apps/business-api", ["../../packages/object-storage/src", "../../packages/persistence/src", "../../packages/audit-trail/src", "../../packages/domain-core/src", "../../packages/observability-kit/src"], "tests"),
     # P1-3: the agent-worker suite existed but was run by nothing — not by `make test`, not by CI.
     # notification-service/src: test_confirmations asserts that every confirmation builder

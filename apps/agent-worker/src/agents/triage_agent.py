@@ -19,6 +19,7 @@ from tools.ticket_tools import check_customer_tickets, get_ticket_state
 from tools.voice_flow import persona_tts
 
 from agents.base_agent import BaseTelecomAgent
+from agents.greeting import opening_line
 
 logger = logging.getLogger(__name__)
 
@@ -100,23 +101,21 @@ class TriageAgent(BaseTelecomAgent):
         else:
             consent_just_collected = False
 
-        # Acknowledge the consent answer AND offer help in ONE short turn (no
-        # duplicate greeting, no lag). Consent stays owned by ConsentTask above.
-        if consent_just_collected and user_data.recording_consent:
-            ack = (
-                f"In {self._lang_name} only: warmly THANK the caller for agreeing, "
-                f"then ask how you can help today. Two short sentences. Do NOT "
-                f"mention the caller's name or any personal details."
+        # Acknowledge the consent answer AND offer help in ONE short turn.
+        #
+        # SPOKEN, NOT GENERATED. This used to be session.generate_reply() with an
+        # instruction telling the model to ask how it can help -- a full round-trip
+        # through a 2.5k-token prompt for a sentence that is identical on every
+        # call, measured at ttft=3.48s on a real call. See agents/greeting.py for
+        # the trace and for why the connection prime in server.py is the other half
+        # of this fix. say() goes straight to TTS: measured ttfb 0.25s.
+        #
+        # add_to_chat_ctx defaults to True, so the model sees that it has already
+        # greeted the caller and does not greet them a second time.
+        await self.session.say(
+            opening_line(
+                self._language,
+                consent_asked=consent_just_collected,
+                consent_granted=bool(user_data.recording_consent),
             )
-        elif consent_just_collected and not user_data.recording_consent:
-            ack = (
-                f"In {self._lang_name} only: acknowledge respectfully that you will "
-                f"continue WITHOUT recording, then ask how you can help today. Two "
-                f"short sentences. Do NOT mention the caller's name or any personal details."
-            )
-        else:
-            ack = (
-                f"In {self._lang_name} only, ask how you can help today. One short "
-                f"sentence. Do NOT mention the caller's name or any personal details."
-            )
-        await self.session.generate_reply(instructions=ack)
+        )

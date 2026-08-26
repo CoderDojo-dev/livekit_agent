@@ -43,7 +43,13 @@ export function Transcript({
             <div className="flex flex-wrap items-center gap-sp-4">
               <span className="t-mono-s text-ink-5">#{turn.index}</span>
               <span className="t-micro text-ink-4">{isCaller ? "Caller" : "Agent"}</span>
-              {turn.agent ? <Token mono={false}>{turn.agent}</Token> : null}
+              {/* The persona badge names WHO SPOKE, so it belongs on the agent's lines only.
+               * `active_agent` is stamped on every row the writer stores, caller turns
+               * included — it records which persona was holding the call when the caller
+               * said this, not who said it. Rendering it next to "Caller" read as an
+               * attribution ("Caller · TechnicalAgent") and labelled the customer with the
+               * name of the machine they were talking to. */}
+              {!isCaller && turn.agent ? <Token mono={false}>{turn.agent}</Token> : null}
               {mood ? (
                 <span className="flex items-center gap-sp-3">
                   <span

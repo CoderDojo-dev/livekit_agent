@@ -4,7 +4,9 @@ the worker. Conversation writes run off the voice path via ConversationWriter.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 
 from agents.memory_brief import format_memory_brief
 from agents.triage_agent import TriageAgent
@@ -57,9 +59,41 @@ if settings.metrics_port:
 install_log_correlation()
 
 
+def _prewarm(proc) -> None:
+    """Per-process warm-up, run BEFORE a job is ever assigned to this process.
+
+    ``AgentServer`` keeps idle processes ready (num_idle_processes below) but, without
+    a setup function, an idle process is only idle -- it has imported the code and done
+    nothing else, so the first call it takes pays for every lazily-initialised thing on
+    the caller's line.
+
+    Silero is the one that matters here. ``silero.VAD.load()`` builds an ONNX inference
+    session; measured in this image it costs ~120 ms the first time in a process and
+    ~30 ms afterwards, because the plugin caches the loaded model at module level. That
+    is a small number, and it is quoted rather than hidden: this is not where the
+    seconds are. It is here because it belongs here -- the work is per-process, not
+    per-call, and paying it while nobody is waiting is free.
+
+    The handle is stashed on ``proc.userdata`` for anything that wants it, but the real
+    effect is the warm module-level cache the per-job ``build_vad`` then hits.
+
+    Never raises. A worker that cannot pre-warm must still answer the phone: the same
+    load runs again inside the job, where a genuine failure will surface with the call
+    it belongs to instead of taking the whole process down at startup.
+    """
+    try:
+        from providers.vad import build_vad
+
+        proc.userdata["vad"] = build_vad(settings.vad_min_silence)
+        logger.info("prewarm: silero VAD session ready")
+    except Exception as exc:
+        logger.warning("prewarm skipped (%s); the first call will pay the model load", exc)
+
+
 server = AgentServer(
     num_idle_processes=1,
     job_memory_warn_mb=768,
+    setup_fnc=_prewarm,
 )
 
 
@@ -122,6 +156,79 @@ def _open_conversation(ctx: JobContext, user_data: SessionUserData) -> Conversat
     return writer
 
 
+async def _cancel_task(task: asyncio.Task) -> None:
+    """Shutdown hook: stop the priming task if the call ended before it finished.
+
+    A call that lasts less than the provider's first handshake would otherwise leave
+    the task still awaiting a socket while the job tears down, which is how a worker
+    logs a spurious "Task was destroyed but it is pending" at the end of a short call.
+    """
+    if task.done():
+        return
+    task.cancel()
+    try:
+        await task
+    except (asyncio.CancelledError, Exception):  # nothing here is worth reporting
+        pass
+
+
+async def _prime_llm_connection(session) -> None:
+    """Open the HTTPS connection to the LLM provider while the greeting is being spoken.
+
+    THE OTHER HALF OF THE FIXED GREETING (see agents/greeting.py).
+
+    On a real call the first LLM request of the process reported ttft=3.48 s, while a
+    later request in the SAME call sent a larger, fully uncached prompt and reported
+    ttft=1.12 s. The difference is not prefill and not the provider's prompt cache --
+    it is DNS, TCP and TLS to the provider, paid once, by whichever request happens to
+    go first.
+
+    Moving the greeting off the model would therefore not have removed those seconds,
+    only relocated them onto the caller's first real question, which is a worse place
+    for them: a caller who has just asked something is actively waiting, whereas a
+    caller listening to a greeting is not. This spends that cost in the gap instead --
+    the greeting takes ~2 s to speak and the caller then takes seconds more to say what
+    they want, so by the time the first real request is made the connection is live.
+
+    The request is deliberately trivial and the stream is abandoned after the first
+    chunk, so the spend is a couple of tokens. It is issued against ``session.llm``
+    rather than through the session, so it produces no speech, no chat-context entry
+    and no metrics event -- which also means those tokens are not attributed to a
+    persona in agent_usage_events. That is the intended trade: this is infrastructure
+    warm-up, not conversation, and counting it against a persona would make the usage
+    surfaces less truthful, not more.
+
+    Never raises, and never delays anything: it runs as a detached task, and a provider
+    that refuses it simply leaves the first real request to pay what it would have paid
+    anyway.
+
+    ONE COUPLING WORTH KNOWING ABOUT. ``session.llm`` is a FallbackAdapter, and the
+    adapter marks a provider unavailable when a generation raises — so if this ping is
+    the request that meets a transient 5xx, the call opens on the fallback provider
+    rather than the primary. That is the adapter doing exactly what it is for, and it is
+    self-healing (a recovery task restores the primary as soon as it answers again), but
+    it does mean the prime is not perfectly inert. Abandoning the stream after the first
+    chunk is not affected: closing a stream raises CancelledError, which is a
+    BaseException and therefore passes straight through the adapter's ``except
+    Exception`` without touching the availability flags.
+    """
+    from livekit.agents.llm import ChatContext
+
+    llm = getattr(session, "llm", None)
+    if llm is None:
+        return
+    try:
+        chat_ctx = ChatContext.empty()
+        chat_ctx.add_message(role="user", content="ping")
+        stream = llm.chat(chat_ctx=chat_ctx)
+        async with stream:
+            async for _ in stream:
+                break  # the connection is what we came for, not the answer
+        logger.info("llm connection primed")
+    except Exception as exc:
+        logger.debug("llm connection prime skipped: %s", exc)
+
+
 def _derive_disposition(user_data: SessionUserData) -> str:
     """How this call ended, in conversation.call_sessions.final_disposition's own vocabulary.
 
@@ -161,16 +268,59 @@ async def entrypoint(ctx: JobContext) -> None:
     participant = await ctx.wait_for_participant()
     logger.info("agent job received room=%s language=%s", room_name, language)
 
-    user_data = await _prefetch_user_data(language, participant)
+    # THE STARTUP BUDGET, measured rather than assumed.
+    #
+    # On the call that prompted this work, 20.8 s elapsed between the job arriving and
+    # the caller hearing anything, and the log said only where two of those seconds
+    # went. Guessing which phase owns the rest is how the wrong thing gets optimised,
+    # so every phase is now timed and reported on one line at the end. Four
+    # perf_counter reads and one log record: it cannot itself be the problem.
+    phases: dict[str, float] = {}
+    mark = time.perf_counter()
+
+    def _lap(name: str) -> None:
+        nonlocal mark
+        now = time.perf_counter()
+        phases[name] = round(now - mark, 3)
+        mark = now
+
+    # The caller snapshot and the geographic keyterms are INDEPENDENT: the snapshot
+    # feeds the persona and the language, the keyterms feed the transcriber's
+    # vocabulary, and neither reads the other. Running them one after the other simply
+    # added a second network round-trip to the front of every call. (Inside the
+    # prefetch, the caller-memory read genuinely does depend on the snapshot's
+    # customer_id, so that pair stays sequential.)
+    #
+    # return_exceptions is not used: both helpers already degrade to a safe value
+    # internally -- the prefetch to an empty SessionUserData, the keyterms to an empty
+    # list -- so neither can raise here, and adding a handler would only hide it if
+    # that ever stopped being true.
+    user_data, keyterms = await asyncio.gather(
+        _prefetch_user_data(language, participant),
+        get_nms_client().get_geo_keyterms(language),
+    )
+    _lap("prefetch")
+
+    # The snapshot can move the session's language (a validated saved preference), and
+    # the keyterms above were requested for the language we started with. When it moved,
+    # ask again for the right one rather than announcing French place-name spellings to
+    # an Arabic transcriber. In the ordinary case the language did not move and this
+    # costs nothing; when it did, it costs exactly the one round-trip the sequential
+    # version always paid.
+    if user_data.language != language:
+        keyterms = await get_nms_client().get_geo_keyterms(user_data.language)
+        _lap("keyterms_relang")
+
     language = user_data.language
-    keyterms = await get_nms_client().get_geo_keyterms(language)
     session = build_agent_session(settings, language, keyterms)
     session.userdata = user_data
+    _lap("build_session")
 
     memory_brief = format_memory_brief(user_data.caller_memory)
 
     frontend_events = FrontendEventPublisher(ctx.room)
     writer = _open_conversation(ctx, user_data)
+    _lap("open_conversation")
 
     async def _finish_conversation() -> None:
         # Peak of the ACCUMULATED frustration level, not the worst single sentence.
@@ -229,6 +379,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
     nc = build_noise_cancellation(settings.noise_cancellation)
     monitor_room_resilience(ctx.room, session, user_data)
+    _lap("wiring")
     if nc is None:
         await session.start(agent=TriageAgent(language=language, memory_brief=memory_brief), room=ctx.room)
     else:
@@ -245,7 +396,29 @@ async def entrypoint(ctx: JobContext) -> None:
         except Exception as exc:
             logger.warning("noise-cancellation room options unavailable (%s); plain start", exc)
             await session.start(agent=TriageAgent(language=language, memory_brief=memory_brief), room=ctx.room)
-    logger.info("Triage session started room=%s", room_name)
+    _lap("session_start")
+
+    # Detached on purpose: the greeting is already being spoken by TriageAgent.on_enter
+    # and must not wait on this. See _prime_llm_connection for what it buys and why it
+    # cannot be allowed to fail the call. Held in a local so the task is not garbage
+    # collected mid-flight, which asyncio permits for a task nobody references.
+    prime_task = asyncio.create_task(_prime_llm_connection(session))
+    ctx.add_shutdown_callback(lambda: _cancel_task(prime_task))
+
+    # `prewarmed` is reported from the JOB, not from _prewarm itself, and deliberately so.
+    # The setup function runs during process initialisation, before the child's logging is
+    # fully wired to the parent, so an INFO line emitted inside it does not reach
+    # `docker logs` -- which would leave the pre-warm in exactly the state the knowledge
+    # warm-up was in: possibly doing nothing, with no way to tell. Reading the userdata it
+    # was supposed to fill answers the question from a place where logs demonstrably work.
+    prewarmed = "vad" in getattr(getattr(ctx, "proc", None), "userdata", {})
+    logger.info(
+        "Triage session started room=%s prewarmed=%s startup_budget_s=%s total=%.3f",
+        room_name,
+        prewarmed,
+        phases,
+        round(sum(phases.values()), 3),
+    )
 
 
 if __name__ == "__main__":

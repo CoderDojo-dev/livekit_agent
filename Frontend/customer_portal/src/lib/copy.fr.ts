@@ -108,16 +108,6 @@ export const FR_DECK = {
       audioOnly: "Audio uniquement",
       noRecording: "Jamais enregistré",
     },
-    prompts: [
-      { id: "ask", label: "Poser une question" },
-      { id: "problem", label: "Signaler un problème" },
-      { id: "bill", label: "Comprendre ma facture" },
-      { id: "balance", label: "Consulter mon solde" },
-      { id: "request", label: "Suivre une demande" },
-      { id: "callback", label: "Demander un rappel" },
-      { id: "person", label: "Parler à une personne" },
-      { id: "plan", label: "Changer de forfait" },
-    ],
     state: {
       disconnected: {
         label: "Prêt quand vous l'êtes",

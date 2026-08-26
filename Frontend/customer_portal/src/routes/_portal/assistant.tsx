@@ -194,8 +194,14 @@ function AssistantStage() {
   // both layout branches below (desktop grid track and mobile stacked column).
   const stage = (
     <>
-      {/* ORB — untouched component, real inputs. */}
-      <div className="relative flex flex-col items-center">
+      {/* ORB — untouched component, real inputs.
+       *
+       * `data-orb-anchor` is an explicit contract with <SceneBackdrop>: it
+       * measures this box to decide where to stop drawing the constellation,
+       * so the clear space follows the orb through every layout — idle vs in
+       * call, desktop grid vs mobile column — instead of a hardcoded ellipse
+       * drifting off it. */}
+      <div data-orb-anchor className="relative flex flex-col items-center">
         <Orb
           state={orbState}
           level={level}
@@ -350,7 +356,26 @@ function AssistantStage() {
                   exit={{ opacity: 0, x: 12 }}
                   transition={reduce ? { duration: 0 } : T_PANEL}
                 >
-                  {liveStream}
+                  {/*
+                    VERTICAL CENTRING, VIA AUTO MARGINS — NOT justify-center.
+
+                    The stack used to start at the top of this column, so the
+                    first turns of a call sat in the top corner of a tall empty
+                    rectangle and every new turn pushed the conversation further
+                    from the eye. Centring it puts the live exchange in the
+                    middle of the panel, level with the orb, and lets the block
+                    grow symmetrically around that line as turns arrive.
+
+                    `my-auto` rather than `justify-center` on the scroller: a
+                    centred flex container whose content overflows clips the
+                    OVERFLOWING TOP and makes it unreachable by scrolling — the
+                    oldest turns would be unrecoverable in exactly the case
+                    where the caller most wants them. Auto margins collapse to
+                    zero once the content is taller than the box, so the same
+                    one rule gives centring while it fits and a correct scroll
+                    once it does not.
+                  */}
+                  <div className="my-auto w-full shrink-0">{liveStream}</div>
                 </motion.div>
               ) : null}
             </AnimatePresence>
