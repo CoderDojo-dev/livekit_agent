@@ -33,24 +33,32 @@ export type OrbUniformTarget = {
   /** amplitude de la pulsation spherique */
   pulse: number;
   /**
-   * Presence de la couronne orbitale, 0..1 — l'etat de REPOS uniquement.
+   * Presence du TRAITEMENT DE REPOS, 0..1 — l'etat de REPOS uniquement.
    *
    * The resting orb is the first thing a customer sees and the thing they look
    * at longest, and a lit sphere turning about its own axis shows a viewer
    * nothing: a sphere is rotationally symmetric, so its spin is invisible
-   * unless something breaks the symmetry. That is the whole of why the idle
-   * scene read as "just a turning circle".
+   * unless something breaks the symmetry. That is why the idle scene read as
+   * "just a turning circle".
    *
-   * This drives a second, non-spherical element — a pair of hairline rings on
-   * a slowly precessing tilted plane, with a light travelling around them —
-   * plus a specular highlight gliding over the body and a slow breath in its
-   * radius. All three are multiplied by this value, so they exist ONLY at rest
-   * and are already gone by the time a call opens: every in-call state below
-   * sets it to 0, and the renderer interpolates towards the target like every
-   * other uniform, which makes the crown retract as the call connects rather
-   * than being cut.
+   * Two answers to that were tried and both were wrong. Hairline rings in ORBIT
+   * around the body: an element beside the orb is not the orb, and it read as
+   * decoration bolted on. Then blending the body towards a rounded octahedron:
+   * more edges for the surface noise to catch on, and worse again.
+   *
+   * Three answers to that were tried and all three were wrong, each by adding
+   * polish: hairline rings in ORBIT around the body, then blending it towards a
+   * rounded octahedron, then sanding it to a smooth sphere. The look actually
+   * wanted was the opposite — a dark, densely granulated mass, the same
+   * treatment one of the in-call states already wears.
+   *
+   * So this value no longer touches the surface at all. It gates the two things
+   * that are still rest-only: the specular sheen gliding over the body and the
+   * slow breath in its radius. Every in-call state below sets it to 0 and the
+   * renderer interpolates towards the target like every other uniform, so both
+   * retract as the call connects rather than being cut.
    */
-  halo: number;
+  rest: number;
   /** duree d'interpolation vers cet etat, ms */
   transition: number;
 };
@@ -73,35 +81,41 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
    *     atmosphere behind the canvas.
    * The life comes from the constant slow axial spin in the renderer, not from
    * `speed`, which is now lower so the surface does not boil while it turns.
+   *
+   * A later pass replaced the sphere at rest with a rounded octahedron -- see
+   * `rest` above for why -- which is what finally answered "just a turning
+   * circle": the outline itself now changes as it turns.
    */
   disconnected: {
-    // RETUNED FOR THE CROWN (see `halo` below).
+    // THE GRANULAR BODY. This is the look asked for by reference to one of the
+    // in-call states, and it is the opposite of the two passes before it: those
+    // chased "polished" -- rings, then facets, then a smooth sphere -- and the
+    // answer was a dark, densely textured mass all along.
     //
-    // radius 0.88 -> 0.72. Measured against a real render, 0.88 put the
-    // silhouette at ~0.58 of the canvas half-extent, which left the rings
-    // nowhere to go: at any radius that cleared the body they were within a
-    // few pixels of the canvas edge and clipped. A resting object should not
-    // fill its frame anyway - the space around it is what makes it read as an
-    // object on display rather than a texture.
+    // The numbers sit near `failed` (the most heavily textured state in the
+    // table) rather than being copied from it, because the two want different
+    // things from the same surface:
+    //   - `speed` 0.20 -> 0.10 and `pulse` 0.008: `failed` churns, and a resting
+    //     object should drift. The animation has to stay slow enough to watch.
+    //   - `rim` 0.44 -> 0.62: a dark body needs enough lit edge to hold a
+    //     silhouette against a near-black page, without the hard white outline
+    //     that a high fresnel draws.
+    //   - `radius` 0.86, a little larger, because this is the screen's subject.
     //
-    // noise 0.022 -> 0.012 and frequency 3.6 -> 5.4: the previous pass took
-    // this from "potato" to "stone"; this one takes it to POLISHED. Coarse
-    // displacement is what was reading as mottling, and mottling is the one
-    // thing that stops a sphere looking manufactured.
-    //
-    // rim 0.9 -> 1.05 and structureAmount 0.16 -> 0.10: with less surface
-    // incident there is less to distract from the lit edge, so the silhouette
-    // does the work of separating the orb from the page.
-    radius: 0.72,
-    luminance: 0.52,
-    noise: 0.012,
+    // structure 4 (Cracks) is what draws the bright filaments through the
+    // granulation; `structureAmount` is high because that tracery IS the look,
+    // and `noise` + `frequency` are what roughen the silhouette so the edge
+    // reads as a mass rather than as a circle.
+    radius: 0.86,
+    luminance: 0.42,
+    noise: 0.22,
     frequency: 5.4,
-    speed: 0.05,
-    rim: 1.05,
-    structure: 0, // Plane
-    structureAmount: 0.1,
-    pulse: 0.011,
-    halo: 1,
+    speed: 0.1,
+    rim: 0.62,
+    structure: 4, // Cracks
+    structureAmount: 0.68,
+    pulse: 0.008,
+    rest: 1,
     transition: 640,
   },
   connecting: {
@@ -114,7 +128,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 1, // Ring
     structureAmount: 0.38,
     pulse: 0.03,
-    halo: 0,
+    rest: 0,
     transition: 420,
   },
   preConnect: {
@@ -127,7 +141,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 2, // Bands
     structureAmount: 0.3,
     pulse: 0.026,
-    halo: 0,
+    rest: 0,
     transition: 420,
   },
   initializing: {
@@ -140,7 +154,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 3, // Grid
     structureAmount: 0.44,
     pulse: 0.034,
-    halo: 0,
+    rest: 0,
     transition: 320,
   },
   idle: {
@@ -153,7 +167,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 0, // Plane
     structureAmount: 0.16,
     pulse: 0.02,
-    halo: 0,
+    rest: 0,
     transition: 520,
   },
   listening: {
@@ -166,7 +180,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 1, // Ring
     structureAmount: 0.52,
     pulse: 0.05,
-    halo: 0,
+    rest: 0,
     transition: 240,
   },
   thinking: {
@@ -179,7 +193,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 3, // Grid
     structureAmount: 0.6,
     pulse: 0.018,
-    halo: 0,
+    rest: 0,
     transition: 240,
   },
   speaking: {
@@ -192,7 +206,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 2, // Bands
     structureAmount: 0.66,
     pulse: 0.07,
-    halo: 0,
+    rest: 0,
     transition: 180,
   },
   failed: {
@@ -205,7 +219,7 @@ export const ORB_STATES: Record<OrbState, OrbUniformTarget> = {
     structure: 4, // Cracks
     structureAmount: 0.72,
     pulse: 0.008,
-    halo: 0,
+    rest: 0,
     transition: 320,
   },
 };

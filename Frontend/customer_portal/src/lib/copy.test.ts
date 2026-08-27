@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { copyEn as copy, copyFor } from "./copy";
+import { LOCALES } from "./i18n";
+import { DEFAULT_PREFERENCES } from "./preferences";
 import { NAV } from "./nav";
 
 describe("copy deck integrity", () => {
@@ -128,5 +130,50 @@ describe("locale decks", () => {
     expect(arabic.get("billing.amountDue")).not.toBe(english.get("billing.amountDue"));
     // And a key Arabic DOES define wins over both.
     expect(arabic.get("shell.signOut")).not.toBe(french.get("shell.signOut"));
+  });
+});
+
+/*
+ * The three appearance controls are keyed by the value that gets STORED, never by the word shown.
+ *
+ * This is a regression guard with a specific bug behind it. `themes`, `densities` and `textSizes`
+ * were arrays of English words, and preferences.tsx picked the selection by comparing the label to
+ * a literal — `value === "Light"`. Translating the deck broke all three at once: on the French
+ * deck the comparison matched nothing, so every click on Theme, Density and Text size resolved to
+ * the fallback branch and the controls did nothing at all. French is the default locale, so that
+ * was every customer.
+ *
+ * Keys are identity and may not be translated; only the labels may. Both halves are asserted,
+ * because a translation that "helpfully" renames a key would put the bug straight back.
+ */
+describe("appearance options are keyed by value", () => {
+  const MAPS = ["themes", "densities", "textSizes"] as const;
+
+  it("uses exactly the values the preference store can hold", () => {
+    expect(Object.keys(copy.preferences.themes).sort()).toEqual(["dark", "light"]);
+    expect(Object.keys(copy.preferences.densities).sort()).toEqual(["comfortable", "compact"]);
+    expect(Object.keys(copy.preferences.textSizes).sort()).toEqual(["default", "large"]);
+
+    // Tied to the store rather than only to a literal list: whatever the defaults are, the
+    // control must be able to render them as the selected option.
+    expect(copy.preferences.themes[DEFAULT_PREFERENCES.theme]).toBeTruthy();
+    expect(copy.preferences.densities[DEFAULT_PREFERENCES.density]).toBeTruthy();
+    expect(copy.preferences.textSizes[DEFAULT_PREFERENCES.textSize]).toBeTruthy();
+  });
+
+  it("keeps the keys identical in every locale and translates only the labels", () => {
+    for (const locale of LOCALES) {
+      const deck = copyFor(locale);
+      for (const map of MAPS) {
+        expect({ locale, map, keys: Object.keys(deck.preferences[map]).sort() }).toEqual({
+          locale,
+          map,
+          keys: Object.keys(copy.preferences[map]).sort(),
+        });
+      }
+    }
+
+    // And the labels really are translated, so the test above is asserting something.
+    expect(copyFor("fr").preferences.themes.light).not.toBe(copy.preferences.themes.light);
   });
 });

@@ -28,6 +28,17 @@ export type PortalPreferences = {
   textSize: TextSize;
   captions: boolean;
   /**
+   * The drifting constellation field behind the orb on /assistant. Off paints that screen flat
+   * black instead.
+   *
+   * SEPARATE FROM reduceMotion ON PURPOSE. Reduce-motion is an accessibility answer and it is
+   * deliberately blunt: it stills the whole portal and the system setting overrides it. This is a
+   * taste answer for one decoration on one screen, chosen by people who want the rest of the
+   * portal to keep moving. Folding the two together would mean the only way to get a quiet
+   * assistant backdrop is to flatten every other screen too.
+   */
+  backgroundAnimation: boolean;
+  /**
    * INTERFACE language. Presentation only: it never reaches a server, and it is NOT the language
    * the assistant speaks — that is crm.customers.preferred_language, set through
    * me.server.setPreferredLanguage and read by the agent-worker at session start. Arabic also
@@ -42,6 +53,7 @@ export const DEFAULT_PREFERENCES: PortalPreferences = {
   density: "comfortable",
   textSize: "default",
   captions: true,
+  backgroundAnimation: true,
   locale: "fr",
 };
 
@@ -113,6 +125,10 @@ function coerce(raw: string | null): PortalPreferences {
     density: pick(stored.density, ["comfortable", "compact"] as const, DEFAULT_PREFERENCES.density),
     textSize: pick(stored.textSize, ["default", "large"] as const, DEFAULT_PREFERENCES.textSize),
     captions: typeof stored.captions === "boolean" ? stored.captions : DEFAULT_PREFERENCES.captions,
+    backgroundAnimation:
+      typeof stored.backgroundAnimation === "boolean"
+        ? stored.backgroundAnimation
+        : DEFAULT_PREFERENCES.backgroundAnimation,
     locale: pick(stored.locale, ["en", "fr", "ar"] as const, DEFAULT_PREFERENCES.locale),
   };
 }
@@ -155,6 +171,7 @@ export function applyPreferences(next: PortalPreferences): void {
   root.dataset["density"] = next.density;
   root.dataset["textSize"] = next.textSize;
   root.dataset["captions"] = String(next.captions);
+  root.dataset["backgroundAnimation"] = String(next.backgroundAnimation);
   // `lang` drives hyphenation, quotation marks and screen-reader pronunciation; `dir` mirrors the
   // whole layout through the CSS logical properties the shell is built on.
   root.lang = next.locale;
@@ -188,6 +205,7 @@ export const PREFERENCES_BOOT_SCRIPT = [
   'd.dataset.density=p.density==="compact"?"compact":"comfortable";',
   'd.dataset.textSize=p.textSize==="large"?"large":"default";',
   'd.dataset.captions=p.captions===false?"false":"true";',
+  'd.dataset.backgroundAnimation=p.backgroundAnimation===false?"false":"true";',
   // Language and direction have to be set BEFORE first paint like everything else here: applying
   // dir from the bundle would render one frame of a left-to-right Arabic page and then flip it.
   // French is the product default, so an absent or unrecognised value lands on
@@ -218,7 +236,10 @@ function serverSnapshot(): PortalPreferences {
 }
 
 function onStorage(event: StorageEvent): void {
-  if (event.key !== null && event.key !== PREFERENCES_KEY) return;
+  // `null` is a whole-store clear. Otherwise: the shared key, or ANY account bucket — the key is
+  // `portal_preferences::<account>` once somebody is signed in, and matching PREFERENCES_KEY
+  // exactly meant a signed-in customer's second tab never heard about a change made in the first.
+  if (event.key !== null && !event.key.startsWith(PREFERENCES_KEY)) return;
   cache = readPreferences();
   applyPreferences(cache);
   notify();

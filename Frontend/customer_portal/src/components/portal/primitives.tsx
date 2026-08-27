@@ -413,13 +413,27 @@ export function SearchField({
   );
 }
 
+/**
+ * Segmented — one choice out of two or three, shown as a joined strip.
+ *
+ * THE OPTION IS A PAIR, NOT A WORD, and that is the whole point of the shape.
+ *
+ * This used to take `readonly T[]` of the visible words and report the WORD back, so every call
+ * site compared against a literal — `value === "Light"`. That works exactly as long as the labels
+ * are never translated. When the copy decks landed, the French deck said "Clair", the comparison
+ * matched nothing, and the theme, density and text-size controls all silently resolved to their
+ * fallback branch on every click: three dead controls on the default locale.
+ *
+ * Splitting identity from label makes that unrepresentable. `value` is what the caller stores and
+ * compares; `label` is what the customer reads, and a translator can only ever touch the second.
+ */
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   label,
 }: {
-  options: readonly T[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
@@ -430,21 +444,21 @@ export function Segmented<T extends string>({
       aria-label={label}
       className="inline-flex overflow-hidden rounded-r-2 border border-stroke-default"
     >
-      {options.map((o, i) => (
+      {options.map((option, i) => (
         <button
-          key={o}
+          key={option.value}
           type="button"
-          onClick={() => onChange(o)}
-          aria-pressed={value === o}
+          onClick={() => onChange(option.value)}
+          aria-pressed={value === option.value}
           className={cn(
             "focus-ring t-label h-8 px-sp-6 transition-colors duration-200",
             i > 0 && "border-s border-stroke-default",
-            value === o
+            value === option.value
               ? "bg-n-12 text-ink-inverse"
               : "bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-1",
           )}
         >
-          {o}
+          {option.label}
         </button>
       ))}
     </div>

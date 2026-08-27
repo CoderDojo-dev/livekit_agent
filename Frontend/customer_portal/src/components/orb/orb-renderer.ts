@@ -34,11 +34,11 @@ uniform float u_dpr;
 uniform float u_dark;
 // Radians per second the surface turns about its own axis.
 uniform float u_spin;
-// Presence of the resting crown, 0..1. See the halo target in lib/orb-config.ts:
+// Presence of the RESTING TREATMENT, 0..1. See the 'rest' target in lib/orb-config.ts:
 // it is 1 only in the disconnected state and 0 in every state a call can reach,
 // so everything it multiplies is rest-only by construction and retracts smoothly
 // as the call connects.
-uniform float u_halo;
+uniform float u_rest;
 
 // ---- rotation about Y ------------------------------------------------------
 // Applied to the SAMPLE POINT, so the displacement field and the structure
@@ -118,64 +118,6 @@ float structureField(vec3 p, float mode, float t) {
   }
   // Dust : granulation fine et instable
   return step(0.86, fract(hash(floor(p * 60.0)) + t * 0.35));
-}
-
-// ---- couronne orbitale (etat de repos) -------------------------------------
-//
-// TWO HAIRLINE RINGS ON A PRECESSING TILTED PLANE.
-//
-// Analytic ray/plane intersection, deliberately NOT a torus in orbSDF. The
-// march runs up to 96 steps per pixel and the normal costs six more evaluations
-// on top; folding a torus into the distance function would have paid all of
-// that for a shape whose exact hit point one divide already gives us. It also
-// hands us the distance along the ray for free, which is what lets the body
-// occlude the ring correctly instead of the ring being painted over it.
-//
-// ringDist is that distance, returned so main() can decide whether this
-// pixel's ring passes in front of the body or behind it.
-float ringField(vec3 ro, vec3 rd, float t, out float ringDist) {
-  ringDist = 1e9;
-
-  // The plane's normal leans towards the camera (+z) so the crown always reads
-  // as an OPEN ellipse, and precesses gently around that lean so the opening
-  // breathes. A normal that swung through the view axis would collapse the
-  // rings to a straight line twice a cycle, which looks like a glitch.
-  float prec = t * 0.11;
-  vec3 nrm = normalize(vec3(0.26 * sin(prec), 0.74, 0.56 + 0.10 * cos(prec)));
-
-  float denom = dot(rd, nrm);
-  if (abs(denom) < 1e-4) return 0.0;
-  float tp = -dot(ro, nrm) / denom;
-  if (tp <= 0.0) return 0.0;
-
-  vec3 q = ro + rd * tp;
-  float r = length(q);
-  ringDist = tp;
-
-  // Radii measured off a real render, not guessed. World units map to the
-  // canvas half-extent at roughly 0.66, so with the resting body at 0.72 the
-  // rings below land at ~0.63 and ~0.73 of the half-extent: clear of the
-  // silhouette, and a quarter of the frame short of the canvas edge, which is
-  // the margin the first attempt did not leave itself and got clipped for.
-  float inner = smoothstep(0.022, 0.0, abs(r - 0.95));
-  float outer = smoothstep(0.015, 0.0, abs(r - 1.10)) * 0.62;
-  float ring = inner + outer;
-  if (ring <= 0.0) return 0.0;
-
-  // A LIGHT TRAVELLING AROUND THE RING.
-  //
-  // This is the part that actually answers "it is just a turning circle". A
-  // ring, like the sphere it surrounds, is rotationally symmetric: spinning it
-  // about its own axis is invisible. Something has to break the symmetry before
-  // any rotation can be seen at all, and one bright arc running the
-  // circumference is the quietest thing that does.
-  vec3 axisU = normalize(cross(nrm, vec3(0.0, 0.0, 1.0)));
-  vec3 axisV = cross(nrm, axisU);
-  float az = atan(dot(q, axisV), dot(q, axisU));
-  float travel = pow(0.5 + 0.5 * cos(az - t * 0.55), 6.0);
-  float base = 0.30 + 0.16 * (0.5 + 0.5 * sin(az * 2.0 + t * 0.2));
-
-  return ring * (base + travel * 0.62);
 }
 
 // ---- SDF de l'orbe ---------------------------------------------------------
@@ -261,7 +203,7 @@ void main() {
     // not as light. Wide and dim is a sheen travelling over a curved surface,
     // which is the thing being described.
     vec3 glideDir = normalize(vec3(cos(t * 0.31), 0.42, sin(t * 0.31)));
-    float glide = pow(max(dot(reflect(-glideDir, n), v), 0.0), 16.0) * 0.16 * u_halo;
+    float glide = pow(max(dot(reflect(-glideDir, n), v), 0.0), 16.0) * 0.16 * u_rest;
 
     // Cheap ambient occlusion: how much of the surface is still surface a short
     // way along the normal. One extra SDF evaluation, and it is what gives the
@@ -286,7 +228,7 @@ void main() {
    * THE HALO IS GONE FROM THE SHADER, deliberately.
    *
    * It used to be exp(-(r - radius) * 6.2) * lum * 0.16, with alpha =
-   * max(cov, halo * 5.0). The orb's radius is ~0.92 in a uv space whose
+   * max(cov, rest * 5.0). The orb's radius is ~0.92 in a uv space whose
    * shortest half-extent is 1.0, so that exponential was still carrying real
    * alpha at every edge of the canvas — and the colour it carried was vec3(l)
    * with l near zero, i.e. BLACK. On the dark theme that is an invisible glow.
@@ -313,7 +255,7 @@ void main() {
    * ---- THE RESTING CROWN, COMPOSITED OVER THE BODY --------------------------
    *
    * Two layers, so this is a real over-operator rather than an addition: the
-   * body is (ink, alpha) and the crown is (crownInk, crownA), and the canvas is
+   * body is (ink, alpha), and the canvas is
    * straight-alpha (premultipliedAlpha false, SRC_ALPHA/ONE_MINUS_SRC_ALPHA),
    * so the result has to be un-premultiplied again by outA at the end. Adding
    * the two instead would have made the ring brighten the page wherever it
@@ -327,24 +269,9 @@ void main() {
    * antialiased on. A hard step would have left a stair-stepped seam where the
    * ring passes behind the orb.
    */
-  float crownA = 0.0;
-  if (u_halo > 0.001) {
-    float ringDist;
-    float ring = ringField(ro, rd, t, ringDist) * u_halo;
-    if (ring > 0.0) {
-      float bodyDist = length(pClosest - ro);
-      float occl = ringDist > bodyDist ? (1.0 - cov) : 1.0;
-      crownA = clamp(ring * occl, 0.0, 1.0);
-    }
-  }
-  // Same two-theme rule as the body: light drawn on the near-black page, a dark
-  // line on the near-white one. A ring that stayed bright on the light theme
-  // would be invisible against the page it is meant to sit on.
-  float crownInk = mix(0.12, 0.92, u_dark);
-
-  float outA = crownA + alpha * (1.0 - crownA);
+  float outA = alpha;
   float outInk = outA > 0.0001
-    ? (crownInk * crownA + ink * alpha * (1.0 - crownA)) / outA
+    ? (ink * 0.0 + ink * alpha * (1.0 - 0.0)) / outA
     : ink;
 
   // tramage pour casser le banding sur les degrades sombres
@@ -365,7 +292,7 @@ const UNIFORM_KEYS = [
   "structure",
   "structureAmount",
   "pulse",
-  "halo",
+  "rest",
 ] as const;
 
 type UniformKey = (typeof UNIFORM_KEYS)[number];
@@ -382,7 +309,7 @@ function valuesOf(target: OrbUniformTarget): Values {
     structure: target.structure,
     structureAmount: target.structureAmount,
     pulse: target.pulse,
-    halo: target.halo,
+    rest: target.rest,
   };
 }
 
@@ -405,6 +332,14 @@ export type OrbHandle = {
   setReducedMotion: (reduced: boolean) => void;
   /** Swaps the lighting model between the two themes, without a context rebuild. */
   setDark: (dark: boolean) => void;
+  /** Resolves after the first frame has actually been drawn.
+   *
+   * The atmosphere behind the canvas is a CSS gradient and paints immediately,
+   * while the canvas stays empty until WebGL has compiled, linked and run a
+   * frame. Opening the tab therefore showed a bright empty circle first. The
+   * component waits on this before fading the gradient in, so the glow and the
+   * body arrive together. */
+  firstFrame: Promise<void>;
   destroy: () => void;
 };
 
@@ -472,7 +407,7 @@ export function createOrbRenderer(
     dpr: gl.getUniformLocation(program, "u_dpr"),
     dark: gl.getUniformLocation(program, "u_dark"),
     spin: gl.getUniformLocation(program, "u_spin"),
-    halo: gl.getUniformLocation(program, "u_halo"),
+    rest: gl.getUniformLocation(program, "u_rest"),
   };
 
   const current = valuesOf(ORB_STATES[initial]);
@@ -482,6 +417,10 @@ export function createOrbRenderer(
   let levelTarget = 0;
   let raf = 0;
   let disposed = false;
+  let signalFirstFrame: () => void = () => {};
+  const firstFrame = new Promise<void>((resolve) => {
+    signalFirstFrame = resolve;
+  });
   const start = performance.now();
   let last = start;
 
@@ -537,7 +476,7 @@ export function createOrbRenderer(
     /*
      * THE BREATH, applied on the CPU.
      *
-     * A slow swell in the radius, ~11 s a cycle, scaled by the crown's presence
+     * A slow swell in the radius, ~11 s a cycle, scaled by the resting presence
      * so it exists at rest and nowhere else. It lives here rather than in
      * orbSDF because the value is constant across the whole frame: computing it
      * inside the distance function would evaluate the same sine up to 96 times
@@ -545,7 +484,7 @@ export function createOrbRenderer(
      * number this one line already has. Reduced motion freezes `seconds` at 0,
      * so sin(0) leaves the radius exactly where the state put it.
      */
-    const breath = current.halo * Math.sin(seconds * 0.55) * 0.013;
+    const breath = current.rest * Math.sin(seconds * 0.55) * 0.013;
 
     gl!.useProgram(program);
     gl!.uniform2f(u.res, canvas.width, canvas.height);
@@ -565,13 +504,14 @@ export function createOrbRenderer(
     // Reduced motion freezes shader time, so the spin stops with everything
     // else rather than needing its own guard.
     gl!.uniform1f(u.spin, SPIN_RADIANS_PER_SECOND);
-    gl!.uniform1f(u.halo, current.halo);
+    gl!.uniform1f(u.rest, current.rest);
 
     gl!.clearColor(0, 0, 0, 0);
     gl!.clear(gl!.COLOR_BUFFER_BIT);
     gl!.enable(gl!.BLEND);
     gl!.blendFunc(gl!.SRC_ALPHA, gl!.ONE_MINUS_SRC_ALPHA);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+    signalFirstFrame();
 
     raf = requestAnimationFrame(frame);
   }
@@ -579,6 +519,7 @@ export function createOrbRenderer(
   raf = requestAnimationFrame(frame);
 
   return {
+    firstFrame,
     setState(state: OrbState) {
       const next = ORB_STATES[state];
       target = valuesOf(next);

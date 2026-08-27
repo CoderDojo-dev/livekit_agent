@@ -428,11 +428,11 @@ export const FR_DECK = {
     voice: "VOIX ET AUDIO",
     language: "LANGUE",
     theme: "Thème",
-    themes: ["Sombre", "Clair"],
+    themes: { dark: "Sombre", light: "Clair" },
     density: "Densité",
-    densities: ["Confortable", "Compacte"],
+    densities: { comfortable: "Confortable", compact: "Compacte" },
     textSize: "Taille du texte",
-    textSizes: ["Par défaut", "Grande"],
+    textSizes: { default: "Par défaut", large: "Grande" },
     memory: "MÉMOIRE DE L'ASSISTANT",
     memoryToggle: {
       label: "Autoriser l'assistant à se souvenir des conversations précédentes",
@@ -481,9 +481,15 @@ export const FR_DECK = {
         description:
           "Ralentit le visuel de l'assistant et supprime les animations non essentielles.",
       },
+      backgroundAnimation: {
+        label: "Fond animé sur l'écran de l'assistant",
+        description:
+          "Le champ qui dérive derrière l'orbe. Désactivé, l'écran de l'assistant reste noir.",
+      },
     },
     reduceMotionNote:
       "S'applique immédiatement à tout l'espace, visuel de l'assistant compris. Le réglage de votre système l'emporte toujours lorsqu'il demande des animations réduites.",
+    backgroundAnimationNote: "Le fond uniquement. L'orbe continue de réagir à la conversation.",
   },
   security: {
     navLabel: "Sections de sécurité",

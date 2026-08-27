@@ -1,5 +1,5 @@
 import * as React from "react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ChevronLeft,
@@ -114,11 +114,48 @@ export function SkeletonMetric() {
  * claims a percentage it cannot know. Uses --z-callbar's neighbourhood but
  * stays under it (z-30 < 40) so an active call bar always wins.
  * -------------------------------------------------------------------------- */
+/*
+ * Nothing in TopProgress may render during the HYDRATION pass, and `active`
+ * being false on the server is not a guarantee that it is false on the client.
+ *
+ * `active` is `router.status === "pending" || useIsFetching() > 0`. On a route
+ * declared `ssr: false` — /assistant is the only one — the client BEGINS
+ * hydration with that route's match still pending, because not rendering it on
+ * the server is exactly what leaves it for the client to resolve. So the server
+ * emitted no bar and the client's very first render drew one (measured at that
+ * render: navigating=true, fetching=false), React lined that <div> up against
+ * the <TabPanel> that followed it in the server HTML, and every single load of
+ * /assistant threw "Hydration failed because the server rendered HTML didn't
+ * match the client". The React stack named a <Suspense> because the boundary
+ * the router leaves in place of a deferred route is the next thing in the diff
+ * — the mismatch was never inside it.
+ *
+ * The gate is therefore HYDRATION and not the route: useSyncExternalStore is
+ * contractually given the server snapshot for the hydrating render and the
+ * client one on the pass immediately after, which is the precise guarantee
+ * wanted here. A useState/useEffect pair would usually behave the same and does
+ * not promise the same thing.
+ *
+ * Nothing is lost by deferring. This is an indeterminate line that fades in
+ * over 120ms: a navigation still in flight one commit later still raises it,
+ * and one that finished inside that commit had nothing worth announcing.
+ */
+const subscribeNever = () => () => {};
+
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+}
+
 export function TopProgress({ active }: { active: boolean }) {
   const reduce = usePortalReducedMotion();
+  const hydrated = useHydrated();
   return (
     <AnimatePresence>
-      {active ? (
+      {hydrated && active ? (
         <motion.div
           key="progress"
           className="pointer-events-none fixed inset-x-0 top-16 z-30 h-0.5 overflow-hidden"

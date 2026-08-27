@@ -21,6 +21,11 @@ export function Orb({ state, level = 0, size = 320, className }: OrbProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const handleRef = useRef<OrbHandle | null>(null);
   const [fallback, setFallback] = useState(false);
+  // The canvas is empty until WebGL has compiled, linked and drawn once. The
+  // atmosphere below is CSS and paints immediately, so without this the tab
+  // opened on a bright empty circle and the body faded in afterwards. Holding
+  // the gradient back until the first frame lands makes them arrive together.
+  const [painted, setPainted] = useState(false);
   // The OS media query alone would leave the portal's own "Reduce motion"
   // switch with no effect on the one thing it names.
   const reduced = usePortalReducedMotion();
@@ -42,6 +47,10 @@ export function Orb({ state, level = 0, size = 320, className }: OrbProps) {
       return;
     }
     handleRef.current = handle;
+    let live = true;
+    void handle.firstFrame.then(() => {
+      if (live) setPainted(true);
+    });
     const onContextLost = (e: Event) => {
       e.preventDefault();
       handleRef.current?.destroy();
@@ -50,6 +59,7 @@ export function Orb({ state, level = 0, size = 320, className }: OrbProps) {
     };
     canvas.addEventListener("webglcontextlost", onContextLost);
     return () => {
+      live = false;
       canvas.removeEventListener("webglcontextlost", onContextLost);
       handleRef.current?.destroy();
       handleRef.current = null;
@@ -107,8 +117,10 @@ export function Orb({ state, level = 0, size = 320, className }: OrbProps) {
       aria-hidden="true"
     >
       <div
-        className="pointer-events-none absolute -inset-[18%] transition-[background] duration-700"
-        style={{ background: atmosphere }}
+        className="pointer-events-none absolute -inset-[18%] transition-[background,opacity] duration-700"
+        // The CSS fallback has no frame to wait for, so it shows the atmosphere
+        // straight away; only the WebGL path holds it back.
+        style={{ background: atmosphere, opacity: fallback || painted ? 1 : 0 }}
       />
 
       {fallback ? (

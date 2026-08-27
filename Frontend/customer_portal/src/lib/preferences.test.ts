@@ -114,6 +114,7 @@ describe("applyPreferences", () => {
       density: "compact",
       textSize: "large",
       captions: false,
+      backgroundAnimation: false,
       locale: "ar",
     };
     applyPreferences(all);
@@ -123,6 +124,7 @@ describe("applyPreferences", () => {
       density: "compact",
       textSize: "large",
       captions: "false",
+      backgroundAnimation: "false",
     });
     // The language is not a data-attribute: it is the document's own lang/dir, which is what the
     // CSS logical properties and the screen reader actually read.
@@ -153,12 +155,18 @@ describe("the pre-paint head script", () => {
     JSON.stringify({ theme: "light" }),
     JSON.stringify({ density: "compact", textSize: "large" }),
     JSON.stringify({ reduceMotion: true, captions: false }),
+    // The assistant backdrop switch, alone and alongside the rest. It is the newest key, so it is
+    // the one most likely to be present in the runtime and forgotten in the head script.
+    JSON.stringify({ backgroundAnimation: false }),
+    JSON.stringify({ backgroundAnimation: true }),
+    JSON.stringify({ backgroundAnimation: "no thanks" }),
     JSON.stringify({
       theme: "light",
       reduceMotion: true,
       density: "compact",
       textSize: "large",
       captions: false,
+      backgroundAnimation: false,
     }),
     JSON.stringify({ theme: "chartreuse", density: "roomy", textSize: 42 }),
     // The interface language, through the boot script and the runtime alike.
@@ -176,8 +184,9 @@ describe("the pre-paint head script", () => {
     });
   }
 
-  it("writes all five attributes even with an empty store", () => {
+  it("writes all six attributes even with an empty store", () => {
     expect(Object.keys(bootDataset(null).dataset).sort()).toEqual([
+      "backgroundAnimation",
       "captions",
       "density",
       "reduceMotion",

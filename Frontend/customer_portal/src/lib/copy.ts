@@ -488,11 +488,23 @@ const en = {
     voice: "VOICE AND AUDIO",
     language: "LANGUAGE",
     theme: "Theme",
-    themes: ["Dark", "Light"],
+    /*
+     * KEYED BY THE STORED VALUE, never by the label.
+     *
+     * These three were arrays of English words, and the call site picked the selection with
+     * `value === "Light"` against whatever the deck happened to say. The moment the deck was
+     * translated the comparison stopped matching anything: in French every click on Theme,
+     * Density and Text size resolved to the same branch, so nothing changed and the three
+     * controls read as dead. French is the product default, so that was every customer.
+     *
+     * A label is copy; an identity is not. The shape below cannot drift again, because the key
+     * IS the value written to storage and a translator only ever touches the right-hand side.
+     */
+    themes: { dark: "Dark", light: "Light" },
     density: "Density",
-    densities: ["Comfortable", "Compact"],
+    densities: { comfortable: "Comfortable", compact: "Compact" },
     textSize: "Text size",
-    textSizes: ["Default", "Large"],
+    textSizes: { default: "Default", large: "Large" },
     agentLanguage: "Preferred agent language",
     agentLanguageHint: "The language a new conversation opens in.",
     /*
@@ -519,6 +531,11 @@ const en = {
       reduceMotion: {
         label: "Reduce motion",
         description: "Slows the assistant visual and removes non-essential animation.",
+      },
+      backgroundAnimation: {
+        label: "Animated background on the assistant screen",
+        description:
+          "The drifting field behind the orb. Turn it off and the assistant screen is plain black.",
       },
     },
     memory: "ASSISTANT MEMORY",
@@ -563,6 +580,8 @@ const en = {
       "Anything still open is part of your account, not part of what we remember about a conversation. Recorded conversations are kept under our retention policy and are not removed by this button.",
     reduceMotionNote:
       "Applies across the portal immediately, including the assistant visual. Your system setting still wins when it asks for reduced motion.",
+    backgroundAnimationNote:
+      "Only the backdrop. The orb itself keeps reacting to the conversation.",
   },
   security: {
     navLabel: "Security sections",

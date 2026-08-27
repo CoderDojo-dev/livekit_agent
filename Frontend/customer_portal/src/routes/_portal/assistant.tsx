@@ -194,14 +194,8 @@ function AssistantStage() {
   // both layout branches below (desktop grid track and mobile stacked column).
   const stage = (
     <>
-      {/* ORB — untouched component, real inputs.
-       *
-       * `data-orb-anchor` is an explicit contract with <SceneBackdrop>: it
-       * measures this box to decide where to stop drawing the constellation,
-       * so the clear space follows the orb through every layout — idle vs in
-       * call, desktop grid vs mobile column — instead of a hardcoded ellipse
-       * drifting off it. */}
-      <div data-orb-anchor className="relative flex flex-col items-center">
+      {/* ORB — untouched component, real inputs. */}
+      <div className="relative flex flex-col items-center">
         <Orb
           state={orbState}
           level={level}

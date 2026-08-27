@@ -410,9 +410,12 @@ function PreferencesScreen() {
                   <div className="mt-sp-4">
                     <Segmented
                       label={copy.preferences.theme}
-                      options={copy.preferences.themes}
-                      value={prefs.theme === "light" ? "Light" : "Dark"}
-                      onChange={(v) => update({ theme: v === "Light" ? "light" : "dark" })}
+                      options={[
+                        { value: "dark", label: copy.preferences.themes.dark },
+                        { value: "light", label: copy.preferences.themes.light },
+                      ]}
+                      value={prefs.theme}
+                      onChange={(theme) => update({ theme })}
                     />
                   </div>
                 </div>
@@ -421,11 +424,12 @@ function PreferencesScreen() {
                   <div className="mt-sp-4">
                     <Segmented
                       label={copy.preferences.density}
-                      options={copy.preferences.densities}
-                      value={prefs.density === "compact" ? "Compact" : "Comfortable"}
-                      onChange={(v) =>
-                        update({ density: v === "Compact" ? "compact" : "comfortable" })
-                      }
+                      options={[
+                        { value: "comfortable", label: copy.preferences.densities.comfortable },
+                        { value: "compact", label: copy.preferences.densities.compact },
+                      ]}
+                      value={prefs.density}
+                      onChange={(density) => update({ density })}
                     />
                   </div>
                 </div>
@@ -434,9 +438,12 @@ function PreferencesScreen() {
                   <div className="mt-sp-4">
                     <Segmented
                       label={copy.preferences.textSize}
-                      options={copy.preferences.textSizes}
-                      value={prefs.textSize === "large" ? "Large" : "Default"}
-                      onChange={(v) => update({ textSize: v === "Large" ? "large" : "default" })}
+                      options={[
+                        { value: "default", label: copy.preferences.textSizes.default },
+                        { value: "large", label: copy.preferences.textSizes.large },
+                      ]}
+                      value={prefs.textSize}
+                      onChange={(textSize) => update({ textSize })}
                     />
                   </div>
                 </div>
@@ -447,6 +454,18 @@ function PreferencesScreen() {
                   onChange={(v) => update({ reduceMotion: v })}
                 />
                 <p className="t-caption text-ink-4">{copy.preferences.reduceMotionNote}</p>
+                <Divider />
+                {/* Sits under Appearance rather than under Voice: it is a backdrop, and the
+                    customer looking for it is the one who came here to change how the portal
+                    looks. Directly below reduce-motion, because that is the control it is most
+                    likely to be confused with — see the note on `backgroundAnimation` in
+                    lib/preferences.ts for why they are two settings and not one. */}
+                <SwitchRow
+                  {...copy.preferences.switches.backgroundAnimation}
+                  checked={prefs.backgroundAnimation}
+                  onChange={(v) => update({ backgroundAnimation: v })}
+                />
+                <p className="t-caption text-ink-4">{copy.preferences.backgroundAnimationNote}</p>
               </div>
             </Card>
           </PageSection>

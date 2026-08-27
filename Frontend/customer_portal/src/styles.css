@@ -707,15 +707,17 @@
 /* ---------------------------------------------------------------------------
  * 40. LA SCENE DE L'ASSISTANT
  *
- * The hand-built backdrop that used to live here — a drifting grid, a breathing
- * aurora, a scan line, floating prompt chips and corner brackets — was replaced
- * by the constellation field the sign-in screens use, so the assistant reads as
- * the same product rather than a differently-decorated room. That field is a
- * canvas in its own sandbox and needs no CSS of its own; the only styling left
- * is the alpha mask that keeps it clear of the orb, and that is computed from
- * the orb's measured box in components/assistant/scene-backdrop.tsx.
+ * The hand-built backdrop that used to live here — a drifting grid, a scan line,
+ * floating prompt chips and corner brackets — was replaced by the constellation
+ * field the sign-in screens use, so the assistant reads as the same product
+ * rather than a differently-decorated room. That field is a canvas in its own
+ * sandbox and needs no CSS of its own.
  *
- * The keyframes and classes are gone rather than kept "in case": nothing
- * references them, and dead animation CSS is the kind of thing that gets
- * re-enabled by accident years later.
+ * The light behind the orb is NOT here either, and was briefly added here twice
+ * by mistake. The Orb component already ships one: `atmosphere` in
+ * components/orb/orb.tsx, a radial sized past the canvas and re-themed per mode.
+ * A second glow stacked on it is what showed as a too-bright circle around the
+ * body — so there is one, it lives with the thing it lights, and it now fades in
+ * with the first rendered frame rather than before it.
  * ------------------------------------------------------------------------- */
+
